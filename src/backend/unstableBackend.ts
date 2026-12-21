@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { adaptConfigJson, type OptionSupport } from '../adaptConfigJson'
+import { adaptConfigJson } from '../adaptConfigJson'
 import type { CompilerOptions } from '../compilerOptions'
 import type { Diagnostic } from '../diagnostic'
 import { createDisposeGuard } from '../disposeGuard'
@@ -8,7 +8,7 @@ import { locateDiagnostics } from '../locateDiagnostics'
 import { type DefaultsMode, markFromConfigFile, prepareConfigJson } from '../prepareConfigJson'
 import type { DocumentIdentifier, ParsedCommandLine, Program } from '../program'
 import { toFileName } from '../toFileName'
-import { unstableOptionNames } from './unstableOptionNames'
+import { createUnstableSupportProbe } from './createUnstableSupportProbe'
 
 type FileDiagnostics = (file?: string | readonly string[]) => readonly Diagnostic[]
 
@@ -49,28 +49,8 @@ export type UnstableTypeScript = {
   }
 }
 
-const allTargets = [
-  'es2015',
-  'es2016',
-  'es2017',
-  'es2018',
-  'es2019',
-  'es2020',
-  'es2021',
-  'es2022',
-  'es2023',
-  'es2024',
-  'es2025',
-  'esnext',
-]
-
-const support: OptionSupport = {
-  has: (option) => unstableOptionNames.includes(option),
-  // Measured on 7.0.2: `es2026` is rejected, every other 7.1 enum value is accepted.
-  values: (option) => (option === 'target' ? allTargets : undefined),
-  // TypeScript 7 removed these options; their behavior is always on.
-  builtIn: { esModuleInterop: true, allowSyntheticDefaultImports: true, alwaysStrict: true },
-}
+// TypeScript 7 removed these options; their behavior is always on.
+const builtIn = { esModuleInterop: true, allowSyntheticDefaultImports: true, alwaysStrict: true }
 
 // Raised for the generated tsconfig itself: TypeScript 7.1 builds the same program
 // from root files without a config file and reports neither.
@@ -101,6 +81,28 @@ export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: 
     }
   })()
 
+  const openConfigs = (texts: readonly string[]) => {
+    const names = texts.map((text) => {
+      const name = nextConfigName()
+      virtualConfigs.set(name, text)
+      return name
+    })
+    const snapshot = api.updateSnapshot({ openProjects: names })
+    try {
+      const projects = snapshot.getProjects()
+      return names.map((name) => {
+        const project = projects.find(({ configFileName }) => configFileName === name)
+        if (project === undefined)
+          throw new Error('TypeScript 7.0 did not open a generated project.')
+        return project.program.getConfigFileParsingDiagnostics()
+      })
+    } finally {
+      snapshot.dispose()
+      for (const name of names) virtualConfigs.delete(name)
+    }
+  }
+  const { probe, support } = createUnstableSupportProbe(openConfigs, builtIn)
+
   const createProgram = (
     rootFiles: readonly DocumentIdentifier[],
     options: CompilerOptions,
@@ -108,6 +110,7 @@ export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: 
   ) => {
     const { configFilePath: _, ...withoutConfigPath } = options
     const prepared = prepareConfigJson(withoutConfigPath, defaults)
+    probe(prepared.json)
     const adapted = adaptConfigJson(prepared.json, prepared.defaultKeys, support)
     const configName = nextConfigName()
     virtualConfigs.set(
