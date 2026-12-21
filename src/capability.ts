@@ -48,8 +48,9 @@ const unstableCapability = (feature: Feature): Capability => {
     // Option errors of that tsconfig are moved here, and the config file has none left.
     case 'programDiagnostics':
     case 'configFileParsingDiagnostics':
-      return 'emulated'
+    // 7.0 parses without errors; they are read from the project opened from the file.
     case 'parseConfigFile':
+      return 'emulated'
     case 'syntacticDiagnostics':
     case 'semanticDiagnostics':
     case 'suggestionDiagnostics':

@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { absolutizePaths } from '../absolutizePaths'
 import { adaptConfigJson } from '../adaptConfigJson'
 import type { CompilerOptions } from '../compilerOptions'
 import type { Diagnostic } from '../diagnostic'
@@ -10,7 +12,7 @@ import type { DocumentIdentifier, ParsedCommandLine, Program } from '../program'
 import { toFileName } from '../toFileName'
 import { createUnstableSupportProbe } from './createUnstableSupportProbe'
 
-type FileDiagnostics = (file?: string | readonly string[]) => readonly Diagnostic[]
+type FileDiagnostics = (file?: string) => readonly Diagnostic[]
 
 /** The members of `typescript/unstable/sync` (TypeScript 7.0) that the unstable backend uses. */
 export type UnstableTypeScript = {
@@ -23,8 +25,7 @@ export type UnstableTypeScript = {
   }) => {
     parseConfigFile: (file: string) => {
       fileNames: string[]
-      options: CompilerOptions
-      errors?: Diagnostic[]
+      options: CompilerOptions & { pathsBasePath?: string }
     }
     updateSnapshot: (params: { openProjects: string[] }) => {
       getProjects: () => readonly {
@@ -73,13 +74,37 @@ export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: 
       fileExists: (fileName) => (virtualConfigs.has(fileName) ? true : undefined),
     },
   })
-  const nextConfigName = (() => {
-    let count = 0
-    return () => {
-      count += 1
-      return `${toFileName('.', currentDirectory)}/__typescript_bridge_${count}__.tsconfig.json`
+  // Unpredictable, so a generated config never shadows a real file of the same name.
+  const nextConfigName = () =>
+    `${toFileName('.', currentDirectory)}/__typescript_bridge_${randomUUID()}__.tsconfig.json`
+
+  /** Opens tsconfig files as projects, in order, with the snapshot that keeps them alive. */
+  const openProjects = (configNames: readonly string[]) => {
+    const snapshot = api.updateSnapshot({ openProjects: [...configNames] })
+    try {
+      const projects = snapshot.getProjects()
+      return {
+        snapshot,
+        projects: configNames.map((name) => {
+          const project = projects.find(({ configFileName }) => configFileName === name)
+          if (project === undefined) throw new Error(`TypeScript 7.0 did not open ${name}.`)
+          return project
+        }),
+      }
+    } catch (error) {
+      snapshot.dispose()
+      throw error
     }
-  })()
+  }
+
+  const configParsingDiagnosticsOf = (configNames: readonly string[]) => {
+    const { snapshot, projects } = openProjects(configNames)
+    try {
+      return projects.map(({ program }) => program.getConfigFileParsingDiagnostics())
+    } finally {
+      snapshot.dispose()
+    }
+  }
 
   const openConfigs = (texts: readonly string[]) => {
     const names = texts.map((text) => {
@@ -87,17 +112,9 @@ export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: 
       virtualConfigs.set(name, text)
       return name
     })
-    const snapshot = api.updateSnapshot({ openProjects: names })
     try {
-      const projects = snapshot.getProjects()
-      return names.map((name) => {
-        const project = projects.find(({ configFileName }) => configFileName === name)
-        if (project === undefined)
-          throw new Error('TypeScript 7.0 did not open a generated project.')
-        return project.program.getConfigFileParsingDiagnostics()
-      })
+      return configParsingDiagnosticsOf(names)
     } finally {
-      snapshot.dispose()
       for (const name of names) virtualConfigs.delete(name)
     }
   }
@@ -108,8 +125,18 @@ export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: 
     options: CompilerOptions,
     defaults: DefaultsMode | undefined,
   ) => {
-    const { configFilePath: _, ...withoutConfigPath } = options
-    const prepared = prepareConfigJson(withoutConfigPath, defaults)
+    const {
+      configFilePath: _,
+      pathsBasePath,
+      ...rest
+    }: CompilerOptions & { pathsBasePath?: unknown } = options
+    // 7.0's parseConfigFile leaves `paths` relative to the tsconfig's directory, but the
+    // generated tsconfig sits in the current directory.
+    const withPathsResolved =
+      rest.paths !== undefined && typeof pathsBasePath === 'string'
+        ? { ...rest, paths: absolutizePaths(rest.paths, pathsBasePath) }
+        : rest
+    const prepared = prepareConfigJson(withPathsResolved, defaults)
     probe(prepared.json)
     const adapted = adaptConfigJson(prepared.json, prepared.defaultKeys, support)
     const configName = nextConfigName()
@@ -120,15 +147,17 @@ export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: 
         files: rootFiles.map((file) => toFileName(file, currentDirectory)),
       }),
     )
-    const snapshot = api.updateSnapshot({ openProjects: [configName] })
-    const project = snapshot
-      .getProjects()
-      .find(({ configFileName }) => configFileName === configName)
-    if (project === undefined) {
-      snapshot.dispose()
-      virtualConfigs.delete(configName)
-      throw new Error('TypeScript 7.0 did not open the generated project.')
-    }
+    const {
+      snapshot,
+      projects: [project],
+    } = (() => {
+      try {
+        return openProjects([configName])
+      } catch (error) {
+        virtualConfigs.delete(configName)
+        throw error
+      }
+    })()
     const guard = createDisposeGuard('program')
     const native = project.program
     const alive =
@@ -144,9 +173,10 @@ export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: 
       (method: FileDiagnostics) => (file?: DocumentIdentifier | readonly DocumentIdentifier[]) => {
         guard.ensureAlive()
         if (file === undefined) return located(method())
+        // 7.0 takes a single file per call.
         const files = Array.isArray(file) ? file : [file]
         return located(
-          method(files.map((one: DocumentIdentifier) => toFileName(one, currentDirectory))),
+          files.flatMap((one: DocumentIdentifier) => method(toFileName(one, currentDirectory))),
         )
       }
     const configParsingErrors = () =>
@@ -182,11 +212,16 @@ export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: 
   }
 
   const parseConfigFile = (file: DocumentIdentifier): ParsedCommandLine => {
-    const parsed = api.parseConfigFile(toFileName(file, currentDirectory))
+    const configFileName = toFileName(file, currentDirectory)
+    const parsed = api.parseConfigFile(configFileName)
+    // 7.0's parseConfigFile leaves the errors out; the project opened from the file has them.
+    // That list also holds the JSON syntax errors (TS1xxx), which 7.1's parseConfigFile omits.
+    const [diagnostics = []] = configParsingDiagnosticsOf([configFileName])
+    const errors = diagnostics.filter(({ code }) => code < 1000 || code >= 2000)
     return {
       fileNames: parsed.fileNames,
       options: markFromConfigFile(parsed.options),
-      errors: locateDiagnostics(parsed.errors ?? [], (fileName) => readFileSync(fileName, 'utf8')),
+      errors: locateDiagnostics(errors, (fileName) => readFileSync(fileName, 'utf8')),
     }
   }
 

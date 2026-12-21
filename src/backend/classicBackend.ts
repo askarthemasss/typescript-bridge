@@ -1,4 +1,4 @@
-import { isAbsolute, resolve } from 'node:path'
+import { absolutizePaths } from '../absolutizePaths'
 import { adaptConfigJson, type OptionSupport } from '../adaptConfigJson'
 import type { Approximation } from '../approximation'
 import type { CompilerOptions } from '../compilerOptions'
@@ -96,7 +96,7 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
   const enums = classicEnums(ts)
 
   const fromClassicEnum = (option: (typeof enumOptionNames)[number], value: unknown) => {
-    const bridgeEnum: Record<string, number> = bridgeEnums[option]
+    const bridgeEnum: Readonly<Record<string, number | string>> = bridgeEnums[option]
     const classicEnum = enums[option]
     const name = Object.keys(classicEnum).find(
       (candidate) =>
@@ -109,25 +109,28 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
 
   const fromClassicOptions = (options: ClassicCompilerOptions) => {
     const { pathsBasePath, paths, ...rest } = options
+    // A tsconfig value the installed TypeScript rejects parses to `undefined`, with the
+    // rejection already in the parse errors.
     const converted: Record<string, unknown> = Object.fromEntries(
-      Object.entries(rest).map(([option, value]) => [
-        option,
-        (enumOptionNames as readonly string[]).includes(option)
-          ? fromClassicEnum(option as (typeof enumOptionNames)[number], value)
-          : value,
-      ]),
+      Object.entries(rest).flatMap(([option, value]) =>
+        value === undefined
+          ? []
+          : [
+              [
+                option,
+                (enumOptionNames as readonly string[]).includes(option)
+                  ? fromClassicEnum(option as (typeof enumOptionNames)[number], value)
+                  : value,
+              ],
+            ],
+      ),
     )
     // Classic TypeScript resolves relative `paths` against `pathsBasePath`, which has no
     // 7.1 counterpart. Absolute mappings resolve the same way without it.
     if (paths !== undefined) {
-      const base = typeof pathsBasePath === 'string' ? pathsBasePath : currentDirectory
-      converted.paths = Object.fromEntries(
-        Object.entries(paths as Record<string, string[]>).map(([pattern, targets]) => [
-          pattern,
-          targets.map((target) =>
-            isAbsolute(target) ? target : resolve(base, target).split('\\').join('/'),
-          ),
-        ]),
+      converted.paths = absolutizePaths(
+        paths as Record<string, string[]>,
+        typeof pathsBasePath === 'string' ? pathsBasePath : currentDirectory,
       )
     }
     return converted as CompilerOptions
@@ -192,9 +195,11 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
     const sourceFilesOf = (file: DocumentIdentifier | readonly DocumentIdentifier[] | undefined) =>
       file === undefined
         ? undefined
-        : (Array.isArray(file) ? file : [file]).flatMap((one: DocumentIdentifier) => {
-            const sourceFile = program.getSourceFile(toFileName(one, currentDirectory))
-            return sourceFile === undefined ? [] : [sourceFile]
+        : (Array.isArray(file) ? file : [file]).map((one: DocumentIdentifier) => {
+            const fileName = toFileName(one, currentDirectory)
+            const sourceFile = program.getSourceFile(fileName)
+            if (sourceFile === undefined) throw new Error(`source file not found: ${fileName}`)
+            return sourceFile
           })
     const perFile =
       (collect: (sourceFile?: ClassicSourceFile) => readonly ClassicDiagnostic[]) =>
@@ -272,19 +277,14 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
 
   const parseConfigFile = (file: DocumentIdentifier): ParsedCommandLine => {
     const configFileName = toFileName(file, currentDirectory)
-    const unrecoverable: ClassicDiagnostic[] = []
     const parsed = ts.getParsedCommandLineOfConfigFile(configFileName, undefined, {
       ...ts.sys,
       getCurrentDirectory: () => currentDirectory,
-      onUnRecoverableConfigFileDiagnostic: (diagnostic) => unrecoverable.push(diagnostic),
+      onUnRecoverableConfigFileDiagnostic: () => {},
     })
-    if (parsed === undefined) {
-      return {
-        fileNames: [],
-        options: markFromConfigFile({ configFilePath: configFileName }),
-        errors: fromClassicDiagnostics(unrecoverable),
-      }
-    }
+    // Classic TypeScript only gives up when the file cannot be read. 7.1 throws for that,
+    // while problems inside a readable file, such as a missing `extends`, stay errors.
+    if (parsed === undefined) throw new Error(`could not read file "${configFileName}"`)
     return withoutUndefined({
       fileNames: parsed.fileNames,
       options: markFromConfigFile(fromClassicOptions(parsed.options)),

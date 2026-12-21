@@ -41,7 +41,7 @@ The bridge loads `typescript` from your project and picks a backend for its vers
 | --- | --- | --- |
 | 4.9 to 6.x | classic | Wraps the classic compiler API |
 | 7.0 | unstable | Drives `typescript/unstable/sync` through generated in-memory tsconfigs |
-| 7.1 and later | native | Uses `typescript/sync` as it is |
+| 7.1 to 7.x | native | Uses `typescript/sync` as it is |
 
 Pass `typescript: '<module specifier>'` to drive another installation, such as an npm alias.
 
@@ -77,7 +77,9 @@ import schema from 'typescript-bridge/schemas/tsconfig.schema.json' with { type:
 ## Requirements
 
 - Node.js >= 16.20 (TypeScript 7 backends need Node.js 20.19, 22.12 or later)
-- TypeScript `>=4.9 <7 || ^7.0 || >=7.1 <8` (peer dependency)
+- TypeScript `>=4.9.0-0 <7.0.0-0 || >=7.0.0-0 <7.1.0-0 || >=7.1.0-0 <8.0.0-0` (peer dependency)
+
+Prereleases (betas, RCs and nightlies) of any version in that range run on the bridge. npm only matches prereleases of 4.9.0, 7.0.0 and 7.1.0 against the peer range, so installing another one, such as `7.2.0-beta`, needs `--legacy-peer-deps` or an `overrides` entry.
 
 ## Contributing
 
