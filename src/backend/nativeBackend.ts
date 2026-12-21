@@ -54,6 +54,7 @@ export const createNativeBackend = (ts: NativeTypeScript, currentDirectory: stri
       getCompilerOptions: alive(() => compiledOptions),
       getRootFileNames: alive(() => native.getRootFileNames()),
       getSourceFileNames: alive(() => native.getSourceFileNames()),
+      getSourceFile: alive((file) => native.getSourceFile(file)),
       getSyntacticDiagnostics: alive((file) => native.getSyntacticDiagnostics(file)),
       getSemanticDiagnostics: alive((file) => native.getSemanticDiagnostics(file)),
       getSuggestionDiagnostics: alive((file) => native.getSuggestionDiagnostics(file)),

@@ -59,6 +59,14 @@
       "import": "./dist/sync.mjs",
       "require": "./dist/sync.cjs"
     },
+    "./ast": {
+      "types": {
+        "import": "./dist/ast.d.mts",
+        "require": "./dist/ast.d.cts"
+      },
+      "import": "./dist/ast.mjs",
+      "require": "./dist/ast.cjs"
+    },
     "./schemas/tsconfig.schema.json": "./schemas/tsconfig.schema.json",
     "./schemas/jsconfig.schema.json": "./schemas/jsconfig.schema.json",
     "./schemas/contentmapper.schema.json": "./schemas/contentmapper.schema.json",
