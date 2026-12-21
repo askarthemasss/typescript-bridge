@@ -1,6 +1,7 @@
 import type { CompilerOptions } from './compilerOptions'
 import type { Diagnostic } from './diagnostic'
 import type { disposeSymbol } from './disposeSymbol'
+import type { SourceFile } from './typescript71/dist/ast/ast'
 
 /** A file name (absolute, or relative to the API's current directory) or a document URI. */
 export type DocumentIdentifier = string | { uri: string }
@@ -22,6 +23,11 @@ export type Program = {
   getCompilerOptions: () => CompilerOptions
   getRootFileNames: () => readonly string[]
   getSourceFileNames: () => readonly string[]
+  /**
+   * The syntax tree of a file in the program, with TypeScript 7.1's node shapes and
+   * `SyntaxKind` values whatever TypeScript is installed.
+   */
+  getSourceFile: (file: DocumentIdentifier) => SourceFile | undefined
   getSyntacticDiagnostics: FileDiagnostics
   getSemanticDiagnostics: FileDiagnostics
   getSuggestionDiagnostics: FileDiagnostics

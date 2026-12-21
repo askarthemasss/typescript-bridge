@@ -1,6 +1,7 @@
 import { absolutizePaths } from '../absolutizePaths'
 import { adaptConfigJson, type OptionSupport } from '../adaptConfigJson'
 import type { Approximation } from '../approximation'
+import { createClassicAst } from '../ast/classicAst'
 import type { CompilerOptions } from '../compilerOptions'
 import { type ConfigJson, enumOptionNames } from '../configJson'
 import type { Diagnostic } from '../diagnostic'
@@ -94,6 +95,7 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
     builtIn: { deduplicatePackages: true },
   }
   const enums = classicEnums(ts)
+  const ast = createClassicAst(ts)
 
   const fromClassicEnum = (option: (typeof enumOptionNames)[number], value: unknown) => {
     const bridgeEnum: Readonly<Record<string, number | string>> = bridgeEnums[option]
@@ -235,6 +237,11 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
       getSourceFileNames: () => {
         guard.ensureAlive()
         return program.getSourceFiles().map((sourceFile) => sourceFile.fileName)
+      },
+      getSourceFile: (file) => {
+        guard.ensureAlive()
+        const sourceFile = program.getSourceFile(toFileName(file, currentDirectory))
+        return sourceFile === undefined ? undefined : ast.wrapSourceFile(sourceFile)
       },
       getSyntacticDiagnostics: perFile((sourceFile) => program.getSyntacticDiagnostics(sourceFile)),
       getSemanticDiagnostics: perFile((sourceFile) => program.getSemanticDiagnostics(sourceFile)),

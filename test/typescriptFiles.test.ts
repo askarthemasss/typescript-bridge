@@ -8,8 +8,8 @@ const read = (path: string) =>
 
 it.each(typescriptFiles)(
   '%s matches the TypeScript 7.1 the bridge is tested against',
-  (from, to) => {
+  (from, to, rewrite) => {
     // Fails after the typescript-7.1 alias is bumped: run `npm run sync:typescript-files`.
-    expect(read(to)).toBe(read(`node_modules/typescript-7.1/${from}`))
+    expect(read(to)).toBe(rewrite(read(`node_modules/typescript-7.1/${from}`)))
   },
 )

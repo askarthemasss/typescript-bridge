@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { absolutizePaths } from '../absolutizePaths'
 import { adaptConfigJson } from '../adaptConfigJson'
+import type { ForeignNode } from '../ast/createForeignAst'
+import { createUnstableAst, type UnstableAstModule } from '../ast/unstableAst'
 import type { CompilerOptions } from '../compilerOptions'
 import type { Diagnostic } from '../diagnostic'
 import { createDisposeGuard } from '../disposeGuard'
@@ -34,7 +36,7 @@ export type UnstableTypeScript = {
         rootFiles: readonly string[]
         program: {
           getSourceFileNames: () => readonly string[]
-          getSourceFile: (fileName: string) => { text: string } | undefined
+          getSourceFile: (fileName: string) => (ForeignNode & { text: string }) | undefined
           getSyntacticDiagnostics: FileDiagnostics
           getSemanticDiagnostics: FileDiagnostics
           getSuggestionDiagnostics: FileDiagnostics
@@ -65,7 +67,12 @@ const virtualConfigArtifacts = [
  * files. `createProgram` writes an in-memory tsconfig that the compiler reads through
  * the API's filesystem callbacks, so nothing is written to disk.
  */
-export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: string) => {
+export const createUnstableBackend = (
+  ts: UnstableTypeScript,
+  astModule: UnstableAstModule,
+  currentDirectory: string,
+) => {
+  const ast = createUnstableAst(astModule)
   const virtualConfigs = new Map<string, string>()
   const api = new ts.API({
     cwd: currentDirectory,
@@ -215,6 +222,10 @@ export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: 
       getCompilerOptions: alive(() => compiledOptions),
       getRootFileNames: alive(() => project.rootFiles),
       getSourceFileNames: alive(() => native.getSourceFileNames()),
+      getSourceFile: alive((file: DocumentIdentifier) => {
+        const sourceFile = native.getSourceFile(toFileName(file, currentDirectory))
+        return sourceFile === undefined ? undefined : ast.wrapSourceFile(sourceFile)
+      }),
       getSyntacticDiagnostics: perFile((file) => native.getSyntacticDiagnostics(file)),
       getSemanticDiagnostics: perFile((file) => native.getSemanticDiagnostics(file)),
       getSuggestionDiagnostics: perFile((file) => native.getSuggestionDiagnostics(file)),

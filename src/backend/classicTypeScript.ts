@@ -1,9 +1,12 @@
+import type { ClassicAstTypeScript } from '../ast/classicAst'
+import type { ForeignNode } from '../ast/createForeignAst'
+
 /**
  * The members of the `typescript` module (versions 4.9 to 6.x) that the classic
  * backend uses. Declared here instead of importing `typescript`'s own types, which
  * describe a single version and must not reach the bridge's public types.
  */
-export type ClassicTypeScript = {
+export type ClassicTypeScript = ClassicAstTypeScript & {
   version: string
   sys: ClassicSystem
   optionDeclarations: readonly { name: string; type: unknown }[]
@@ -58,7 +61,7 @@ export type ClassicParsedCommandLine = {
   projectReferences?: readonly unknown[]
 }
 
-export type ClassicSourceFile = { fileName: string; text: string }
+export type ClassicSourceFile = ForeignNode & { fileName: string; text: string }
 
 export type ClassicMessageChain = {
   messageText: string
