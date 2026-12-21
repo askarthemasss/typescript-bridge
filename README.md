@@ -10,7 +10,7 @@
 [![TypeScript](https://img.shields.io/npm/dependency-version/typescript-bridge/peer/typescript?label=typescript)](https://www.npmjs.com/package/typescript-bridge)
 [![Types](https://img.shields.io/npm/types/typescript-bridge)](https://www.npmjs.com/package/typescript-bridge)
 [![Node](https://img.shields.io/node/v/typescript-bridge)](https://www.npmjs.com/package/typescript-bridge)
-[![Install size](https://packagephobia.com/badge?p=typescript-bridge)](https://packagephobia.com/result?p=typescript-bridge)
+[![npm unpacked size](https://img.shields.io/npm/unpacked-size/typescript-bridge)](https://www.npmjs.com/package/typescript-bridge?activeTab=code)
 [![GitHub](https://img.shields.io/github/license/betterlib/typescript-bridge)](https://github.com/betterlib/typescript-bridge/blob/main/LICENSE)
 
 ## Install
