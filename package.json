@@ -4,10 +4,22 @@
   "description": "Build on the newest TypeScript. Keep supporting every older one.",
   "keywords": [
     "typescript",
+    "typescript-compiler",
     "compiler-api",
+    "typescript-api",
     "typescript-7",
     "typescript-go",
-    "compatibility"
+    "tsgo",
+    "tsc",
+    "tsconfig",
+    "diagnostics",
+    "type-checking",
+    "static-analysis",
+    "compatibility",
+    "backward-compatibility",
+    "adapter",
+    "bridge",
+    "tooling"
   ],
   "homepage": "https://github.com/betterlib/typescript-bridge#readme",
   "bugs": {
