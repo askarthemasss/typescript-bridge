@@ -1,6 +1,6 @@
 .private/
 node_modules/
-dist/
+/dist/
 coverage/
 *.log
 .DS_Store
