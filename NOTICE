@@ -1,0 +1,8 @@
+typescript-bridge
+Copyright 2026 otoneko.
+
+This product includes software from TypeScript (https://github.com/microsoft/TypeScript),
+Copyright Microsoft Corporation, licensed under the Apache License, Version 2.0:
+
+- schemas/*.schema.json, copied unmodified from TypeScript
+- src/documentUri.ts, ported from TypeScript's document URI conversion (dist/api/path.js)

@@ -1,6 +1,6 @@
-// Ported from `dist/api/path.js` of typescript@7.1.2 (Apache-2.0, Copyright Microsoft
-// Corporation) so that every backend converts URIs exactly as TypeScript 7.1 does.
-// Tests compare the results with the 7.1 implementation itself.
+// Ported from TypeScript's `dist/api/path.js` (Apache-2.0, Copyright Microsoft
+// Corporation; see NOTICE) so that every backend converts URIs
+// exactly as TypeScript 7.1 does. Tests compare the results with the 7.1 implementation itself.
 
 const bundledScheme = 'bundled:///'
 const dynamicPrefix = '^/~ts-uri~/'

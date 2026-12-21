@@ -62,6 +62,18 @@ api.bridge.approximationsOf(program)
 
 With `approximation: 'error'`, an option you set explicitly that cannot be honored throws an `ApproximationError` instead. `api.bridge.capability(feature)` tells whether a feature is `native`, `emulated` or `unavailable` on the loaded backend.
 
+### JSON schemas
+
+The tsconfig, jsconfig and Content Mapper schemas of TypeScript 7.1 are available at the same paths as in TypeScript 7.1, whatever TypeScript is installed:
+
+```jsonc
+{ "$schema": "./node_modules/typescript-bridge/schemas/tsconfig.schema.json" }
+```
+
+```ts
+import schema from 'typescript-bridge/schemas/tsconfig.schema.json' with { type: 'json' }
+```
+
 ## Requirements
 
 - Node.js >= 16.20 (TypeScript 7 backends need Node.js 20.19, 22.12 or later)
@@ -73,4 +85,4 @@ Contributions are welcome! See [CONTRIBUTING.md](./CONTRIBUTING.md) for details.
 
 ## License
 
-Distributed under the [MIT License](./LICENSE).
+Distributed under the [Apache License 2.0](./LICENSE). The JSON schemas and the document URI conversion come from TypeScript 7.1; see [NOTICE](./NOTICE).
