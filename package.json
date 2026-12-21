@@ -20,24 +20,33 @@
   "license": "MIT",
   "author": "otoneko.",
   "type": "module",
-  "main": "dist/index.cjs",
-  "module": "dist/index.mjs",
-  "types": "dist/index.d.mts",
+  "main": "dist/sync.cjs",
+  "module": "dist/sync.mjs",
+  "types": "dist/sync.d.mts",
   "exports": {
     ".": {
       "types": {
-        "import": "./dist/index.d.mts",
-        "require": "./dist/index.d.cts"
+        "import": "./dist/sync.d.mts",
+        "require": "./dist/sync.d.cts"
       },
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.cjs"
-    }
+      "import": "./dist/sync.mjs",
+      "require": "./dist/sync.cjs"
+    },
+    "./sync": {
+      "types": {
+        "import": "./dist/sync.d.mts",
+        "require": "./dist/sync.d.cts"
+      },
+      "import": "./dist/sync.mjs",
+      "require": "./dist/sync.cjs"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist"
   ],
   "engines": {
-    "node": ">=22"
+    "node": ">=16.20.0"
   },
   "peerDependencies": {
     "typescript": ">=4.9 <7 || ^7.0 || >=7.1 <8"
@@ -47,7 +56,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
     "format": "biome format --write",
     "format:check": "biome format",
     "lint": "biome lint",
@@ -59,12 +68,17 @@
     "test:release": "node --test scripts/release/next-version.test.js"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.8",
-    "@types/node": "^22.20.5",
-    "@vitest/coverage-v8": "^5.1.0",
+    "@biomejs/biome": "^2.6.11",
+    "@types/node": "^22.20.8",
+    "@vitest/coverage-v8": "^5.1.2",
     "semver": "^7.8.6",
-    "tsdown": "^0.23.7",
+    "tsdown": "^0.23.11",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.0"
+    "typescript-4.9": "npm:typescript@~4.9.5",
+    "typescript-5.9": "npm:typescript@~5.9.3",
+    "typescript-6.0": "npm:typescript@~6.0.3",
+    "typescript-7.0": "npm:typescript@~7.0.2",
+    "typescript-7.1": "npm:typescript@~7.1.2",
+    "vitest": "^5.1.2"
   }
 }

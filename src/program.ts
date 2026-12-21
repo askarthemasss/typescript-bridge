@@ -1,0 +1,48 @@
+import type { CompilerOptions } from './compilerOptions'
+import type { Diagnostic } from './diagnostic'
+import type { disposeSymbol } from './disposeSymbol'
+
+/** A file name (absolute, or relative to the API's current directory) or a document URI. */
+export type DocumentIdentifier = string | { uri: string }
+
+type FileDiagnostics = (
+  file?: DocumentIdentifier | readonly DocumentIdentifier[],
+) => readonly Diagnostic[]
+
+/**
+ * A compiled program, with the method names and results of TypeScript 7.1's `Program`.
+ *
+ * Release it with `dispose()` or a `using` declaration once it is no longer needed.
+ * Calling a method after that throws.
+ */
+export type Program = {
+  getCurrentDirectory: () => string
+  /** The options the backend compiled with, after defaults were filled in and approximations applied. */
+  getCompilerOptions: () => CompilerOptions
+  getRootFileNames: () => readonly string[]
+  getSourceFileNames: () => readonly string[]
+  getSyntacticDiagnostics: FileDiagnostics
+  getSemanticDiagnostics: FileDiagnostics
+  getSuggestionDiagnostics: FileDiagnostics
+  getDeclarationDiagnostics: FileDiagnostics
+  /** Diagnostics for the program as a whole, such as invalid compiler option combinations. */
+  getProgramDiagnostics: () => readonly Diagnostic[]
+  getGlobalDiagnostics: () => readonly Diagnostic[]
+  getConfigFileParsingDiagnostics: () => readonly Diagnostic[]
+  dispose: () => void
+  [disposeSymbol]: () => void
+}
+
+/** The result of `parseConfigFile`, with the fields of TypeScript 7.1's `ParsedCommandLine`. */
+export type ParsedCommandLine = {
+  fileNames: readonly string[]
+  /**
+   * The project's options. Passing this object, or a spread copy of it, to
+   * `createProgram` keeps the defaults of the installed TypeScript version, so the
+   * program matches what that version's `tsc` would build.
+   */
+  options: CompilerOptions
+  errors: readonly Diagnostic[]
+  raw?: unknown
+  compileOnSave?: boolean | undefined
+}

@@ -1,0 +1,96 @@
+/**
+ * The members of the `typescript` module (versions 4.9 to 6.x) that the classic
+ * backend uses. Declared here instead of importing `typescript`'s own types, which
+ * describe a single version and must not reach the bridge's public types.
+ */
+export type ClassicTypeScript = {
+  version: string
+  sys: ClassicSystem
+  optionDeclarations: readonly { name: string; type: unknown }[]
+  ScriptTarget: Record<string, string | number>
+  ModuleKind: Record<string, string | number>
+  ModuleResolutionKind: Record<string, string | number>
+  JsxEmit: Record<string, string | number>
+  NewLineKind: Record<string, string | number>
+  ModuleDetectionKind: Record<string, string | number>
+  convertCompilerOptionsFromJson: (
+    json: unknown,
+    basePath: string,
+  ) => { options: ClassicCompilerOptions; errors: readonly ClassicDiagnostic[] }
+  getParsedCommandLineOfConfigFile: (
+    configFileName: string,
+    optionsToExtend: ClassicCompilerOptions | undefined,
+    host: ClassicParseConfigFileHost,
+  ) => ClassicParsedCommandLine | undefined
+  createCompilerHost: (options: ClassicCompilerOptions) => ClassicCompilerHost
+  createProgram: (options: {
+    rootNames: readonly string[]
+    options: ClassicCompilerOptions
+    host: ClassicCompilerHost
+    configFileParsingDiagnostics?: readonly ClassicDiagnostic[]
+  }) => ClassicProgram
+}
+
+export type ClassicCompilerOptions = Record<string, unknown>
+
+export type ClassicSystem = {
+  getCurrentDirectory: () => string
+  useCaseSensitiveFileNames: boolean
+  readFile: (path: string) => string | undefined
+  fileExists: (path: string) => boolean
+  readDirectory: (...args: never[]) => string[]
+}
+
+export type ClassicParseConfigFileHost = ClassicSystem & {
+  onUnRecoverableConfigFileDiagnostic: (diagnostic: ClassicDiagnostic) => void
+}
+
+export type ClassicCompilerHost = {
+  getCurrentDirectory: () => string
+}
+
+export type ClassicParsedCommandLine = {
+  fileNames: string[]
+  options: ClassicCompilerOptions
+  errors: ClassicDiagnostic[]
+  raw?: unknown
+  compileOnSave?: boolean
+  projectReferences?: readonly unknown[]
+}
+
+export type ClassicSourceFile = { fileName: string; text: string }
+
+export type ClassicMessageChain = {
+  messageText: string
+  category: number
+  code: number
+  next?: ClassicMessageChain[]
+}
+
+export type ClassicDiagnostic = {
+  file: ClassicSourceFile | undefined
+  start: number | undefined
+  length: number | undefined
+  messageText: string | ClassicMessageChain
+  category: number
+  code: number
+  source?: string
+  reportsUnnecessary?: object
+  reportsDeprecated?: object
+  relatedInformation?: ClassicDiagnostic[]
+}
+
+export type ClassicProgram = {
+  getCurrentDirectory: () => string
+  getCompilerOptions: () => ClassicCompilerOptions
+  getRootFileNames: () => readonly string[]
+  getSourceFiles: () => readonly ClassicSourceFile[]
+  getSourceFile: (fileName: string) => ClassicSourceFile | undefined
+  getSyntacticDiagnostics: (sourceFile?: ClassicSourceFile) => readonly ClassicDiagnostic[]
+  getSemanticDiagnostics: (sourceFile?: ClassicSourceFile) => readonly ClassicDiagnostic[]
+  getSuggestionDiagnostics: (sourceFile: ClassicSourceFile) => readonly ClassicDiagnostic[]
+  getDeclarationDiagnostics: (sourceFile?: ClassicSourceFile) => readonly ClassicDiagnostic[]
+  getGlobalDiagnostics: () => readonly ClassicDiagnostic[]
+  getOptionsDiagnostics: () => readonly ClassicDiagnostic[]
+  getConfigFileParsingDiagnostics: () => readonly ClassicDiagnostic[]
+}
