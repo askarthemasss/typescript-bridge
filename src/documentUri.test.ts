@@ -31,6 +31,8 @@ const uris = [
   'scheme://ts-nul-authority/path.ts',
   'custom://host/dir//double/~ts-uri-escape~41~.ts',
   'bundled:///libs/lib.es5.d.ts',
+  'file://',
+  'file:///',
 ]
 
 describe('fileNameToDocumentURI', () => {
@@ -51,5 +53,10 @@ describe('documentURIToFileName', () => {
   it('rejects text that is not a URI, like TypeScript 7.1', () => {
     expect(() => reference.documentURIToFileName('no-scheme')).toThrow()
     expect(() => documentURIToFileName('no-scheme')).toThrow('invalid URI: no-scheme')
+  })
+
+  it('throws a URIError for a malformed escape in a file URI, like TypeScript 7.1', () => {
+    expect(() => reference.documentURIToFileName('file:///tmp/%zz.ts')).toThrow(URIError)
+    expect(() => documentURIToFileName('file:///tmp/%zz.ts')).toThrow(URIError)
   })
 })

@@ -30,11 +30,13 @@ export class UnsupportedTypeScriptError extends Error {
   }
 }
 
-// The `-0` lower bounds admit prereleases (betas, RCs, nightlies) of each line.
+// Prereleases (betas, RCs, nightlies) of every version in range are admitted. Without
+// `includePrerelease`, semver only matches those of the bounds themselves, such as 7.1.0-rc.
 export const backendKindOf = (version: string): BackendKind | undefined => {
-  if (satisfies(version, '>=4.9.0-0 <7.0.0-0')) return 'classic'
-  if (satisfies(version, '>=7.0.0-0 <7.1.0-0')) return 'unstable'
-  if (satisfies(version, '>=7.1.0-0 <8.0.0-0')) return 'native'
+  const within = (range: string) => satisfies(version, range, { includePrerelease: true })
+  if (within('>=4.9.0-0 <7.0.0-0')) return 'classic'
+  if (within('>=7.0.0-0 <7.1.0-0')) return 'unstable'
+  if (within('>=7.1.0-0 <8.0.0-0')) return 'native'
   return undefined
 }
 

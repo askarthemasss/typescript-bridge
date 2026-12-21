@@ -1,7 +1,13 @@
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { API, ApproximationError, type Diagnostic, ScriptTarget } from '../src/sync'
+import {
+  API,
+  ApproximationError,
+  type Diagnostic,
+  fileNameToDocumentURI,
+  ScriptTarget,
+} from '../src/sync'
 
 const fixture = fileURLToPath(new URL('fixtures/basic/', import.meta.url))
 const spansFixture = fileURLToPath(new URL('fixtures/spans/', import.meta.url))
@@ -62,6 +68,28 @@ describe.each(versions)('TypeScript %s', (version) => {
     const codes = program.getSemanticDiagnostics().map(({ code }) => code)
     // 7006 (implicit any) only appears when `strict` reached the backend.
     expect(codes).toEqual(expect.arrayContaining([2322, 7006]))
+  })
+
+  const perFileMethods = [
+    'getSyntacticDiagnostics',
+    'getSemanticDiagnostics',
+    'getSuggestionDiagnostics',
+    'getDeclarationDiagnostics',
+  ] as const
+
+  it.each(perFileMethods)('answers %s for one file, a list or a URI', (method) => {
+    using api = openAPI(version)
+    using program = api.createProgram(['a.ts'], { declaration: true })
+    const aFile = `${api.getCurrentDirectory()}/a.ts`
+    const whole = program[method]().filter(({ fileName }) => fileName === aFile)
+    expect(program[method]('a.ts')).toEqual(whole)
+    expect(program[method]([{ uri: fileNameToDocumentURI(aFile) }])).toEqual(whole)
+  })
+
+  it.each(perFileMethods)('throws from %s for a file outside the program', (method) => {
+    using api = openAPI(version)
+    using program = api.createProgram(['a.ts'], {})
+    expect(() => program[method]('nope.ts')).toThrow(/source file not found/)
   })
 
   it('fails every call on a disposed program', () => {

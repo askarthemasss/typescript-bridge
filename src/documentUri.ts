@@ -277,6 +277,7 @@ const uriToDynamicFileName = (uri: string) => {
  * documentURIToFileName('file:///c%3A/path/to/file.ts') // 'c:/path/to/file.ts'
  *
  * @throws {Error} When `uri` is not a URI.
+ * @throws {URIError} When a `file:` URI has a malformed percent escape, as in TypeScript 7.1.
  */
 export const documentURIToFileName = (uri: string) => {
   if (uri.startsWith(bundledScheme)) return uri
