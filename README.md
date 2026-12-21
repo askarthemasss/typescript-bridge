@@ -1,6 +1,8 @@
-# typescript-bridge
+<h1 align="center">
+  <img src="https://raw.githubusercontent.com/betterlib/typescript-bridge/main/assets/icon-logo.svg" alt="typescript-bridge" width="554" height="72">
+</h1>
 
-> Build on the newest TypeScript. Keep supporting every older one.
+<p align="center">Build on the newest TypeScript. Keep supporting every older one.</p>
 
 [![npm](https://img.shields.io/npm/v/typescript-bridge)](https://www.npmjs.com/package/typescript-bridge)
 [![npm downloads](https://img.shields.io/npm/dm/typescript-bridge)](https://www.npmjs.com/package/typescript-bridge)
