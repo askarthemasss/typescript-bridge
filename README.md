@@ -28,7 +28,7 @@ import { greet } from 'typescript-bridge'
 ## Requirements
 
 - Node.js >= 22
-- TypeScript >= 4.9 < 8 (peer dependency)
+- TypeScript `>=4.9 <7 || ^7.0 || >=7.1 <8` (peer dependency)
 
 ## Features
 
