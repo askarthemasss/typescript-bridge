@@ -1,0 +1,120 @@
+import { type Approximation, ApproximationError } from './approximation'
+import { type BackendInfo, loadBackend } from './backend/loadBackend'
+import { type Capability, capabilityOf, type Feature } from './capability'
+import type { CompilerOptions } from './compilerOptions'
+import { createDisposeGuard } from './disposeGuard'
+import { disposeSymbol } from './disposeSymbol'
+import type { DefaultsMode } from './prepareConfigJson'
+import type { DocumentIdentifier, ParsedCommandLine, Program } from './program'
+import { toFileName } from './toFileName'
+
+export type APIOptions = {
+  /** Directory that relative file names resolve against. Defaults to `process.cwd()`. */
+  cwd?: string | undefined
+  /**
+   * Module specifier of the TypeScript to drive, resolved from where typescript-bridge
+   * is installed. Defaults to `typescript`; use an alias such as
+   * `@typescript/typescript6` to pick one of several installs.
+   */
+  typescript?: string | undefined
+  /**
+   * Overrides which defaults fill unset compiler options. By default, options from
+   * `parseConfigFile` keep the installed TypeScript's defaults and all other options
+   * get TypeScript 7.1's.
+   */
+  defaults?: DefaultsMode | undefined
+  /**
+   * `error` makes `createProgram` throw an `ApproximationError` when an option the
+   * caller set cannot be honored by the installed TypeScript. Defaults to `allow`,
+   * which builds the program and records the approximation.
+   */
+  approximation?: 'allow' | 'error' | undefined
+}
+
+/** What typescript-bridge adds next to the TypeScript 7.1 API surface. */
+export type Bridge = {
+  readonly backend: BackendInfo
+  capability: (feature: Feature) => Capability
+  /** The options the backend could not take as given when `program` was created. */
+  approximationsOf: (program: Program) => readonly Approximation[]
+}
+
+/**
+ * Entry point of the synchronous API, shaped like TypeScript 7.1's `API` from
+ * `typescript/sync`, and running on whichever TypeScript between 4.9 and 7.x is installed.
+ *
+ * @example
+ * using api = new API({ cwd: projectDir })
+ * const config = api.parseConfigFile('tsconfig.json')
+ * using program = api.createProgram(config.fileNames, config.options)
+ * for (const diagnostic of program.getSemanticDiagnostics()) console.log(diagnostic.text)
+ *
+ * @throws {UnsupportedTypeScriptError} When the installed TypeScript is outside `>=4.9 <8`.
+ */
+export class API {
+  readonly bridge: Bridge
+  readonly #backend: ReturnType<typeof loadBackend>
+  readonly #currentDirectory: string
+  readonly #options: APIOptions
+  readonly #guard = createDisposeGuard('API')
+  readonly #approximations = new WeakMap<Program, readonly Approximation[]>()
+
+  constructor(options: APIOptions = {}) {
+    this.#options = options
+    this.#currentDirectory = toFileName('.', options.cwd ?? process.cwd())
+    this.#backend = loadBackend(options.typescript ?? 'typescript', this.#currentDirectory)
+    const backend = this.#backend.info
+    this.bridge = {
+      backend,
+      capability: (feature) => capabilityOf(backend.kind, feature),
+      approximationsOf: (program) => this.#approximations.get(program) ?? [],
+    }
+  }
+
+  getCurrentDirectory() {
+    return this.#currentDirectory
+  }
+
+  /**
+   * Creates a program from root files and compiler options.
+   *
+   * Unset options get TypeScript 7.1's defaults unless the options came from
+   * `parseConfigFile`. Options the installed TypeScript cannot express are dropped or
+   * replaced by the closest value and listed by `api.bridge.approximationsOf(program)`.
+   *
+   * @throws {ApproximationError} With `approximation: 'error'`, when an explicitly set option cannot be honored.
+   */
+  createProgram(
+    rootFiles: readonly DocumentIdentifier[],
+    compilerOptions: CompilerOptions,
+  ): Program {
+    this.#guard.ensureAlive()
+    const { program, approximations } = this.#backend.createProgram(
+      rootFiles,
+      compilerOptions,
+      this.#options.defaults,
+    )
+    const explicit = approximations.filter(({ source }) => source === 'explicit')
+    if (this.#options.approximation === 'error' && explicit.length > 0) {
+      program.dispose()
+      throw new ApproximationError(explicit, this.bridge.backend.version)
+    }
+    this.#approximations.set(program, approximations)
+    return program
+  }
+
+  /** Reads and parses a tsconfig file with the installed TypeScript's own rules. */
+  parseConfigFile(file: DocumentIdentifier): ParsedCommandLine {
+    this.#guard.ensureAlive()
+    return this.#backend.parseConfigFile(file)
+  }
+
+  /** Releases the backend. For TypeScript 7 this stops the compiler process. */
+  close() {
+    if (this.#guard.markDisposed()) this.#backend.close()
+  }
+
+  [disposeSymbol]() {
+    this.close()
+  }
+}

@@ -19,20 +19,51 @@ npm install typescript-bridge
 
 ## Usage
 
-<!-- Replace with a real usage example. -->
+Write against the TypeScript 7.1 API once, and run it on whichever TypeScript your users have installed.
 
 ```ts
-import { greet } from 'typescript-bridge'
+import { API } from 'typescript-bridge/sync'
+
+using api = new API({ cwd: process.cwd() })
+const { fileNames, options } = api.parseConfigFile('tsconfig.json')
+using program = api.createProgram(fileNames, options)
+
+for (const diagnostic of program.getSemanticDiagnostics()) {
+  console.log(diagnostic.fileName, diagnostic.startPosition, diagnostic.text)
+}
 ```
+
+The bridge loads `typescript` from your project and picks a backend for its version:
+
+| TypeScript | Backend | How |
+| --- | --- | --- |
+| 4.9 to 6.x | classic | Wraps the classic compiler API |
+| 7.0 | unstable | Drives `typescript/unstable/sync` through generated in-memory tsconfigs |
+| 7.1 and later | native | Uses `typescript/sync` as it is |
+
+Pass `typescript: '<module specifier>'` to drive another installation, such as an npm alias.
+
+### Defaults
+
+Options read from a tsconfig keep the installed TypeScript's own defaults, so results match its `tsc`. Options you pass to `createProgram` directly get the TypeScript 7.1 defaults (`strict`, `target: es2026`, `module: es2022`, `moduleResolution: bundler`, and so on). Options you set are never overwritten. Use `defaults: 'native'` or `defaults: 'latest'` to choose for every program.
+
+### Approximations
+
+When an older TypeScript cannot take an option, the bridge uses the closest value it has and records it. Nothing is approximated silently.
+
+```ts
+using program = api.createProgram(['index.ts'], {})
+api.bridge.approximationsOf(program)
+// On TypeScript 4.9:
+// [{ option: 'target', source: 'default', requested: 'es2026', applied: 'es2022' }, ...]
+```
+
+With `approximation: 'error'`, an option you set explicitly that cannot be honored throws an `ApproximationError` instead. `api.bridge.capability(feature)` tells whether a feature is `native`, `emulated` or `unavailable` on the loaded backend.
 
 ## Requirements
 
-- Node.js >= 22
+- Node.js >= 16.20 (TypeScript 7 backends need Node.js 20.19, 22.12 or later)
 - TypeScript `>=4.9 <7 || ^7.0 || >=7.1 <8` (peer dependency)
-
-## Features
-
-<!-- Some description ... -->
 
 ## Contributing
 

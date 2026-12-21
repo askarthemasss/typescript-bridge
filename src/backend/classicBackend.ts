@@ -1,0 +1,302 @@
+import { isAbsolute, resolve } from 'node:path'
+import { adaptConfigJson, type OptionSupport } from '../adaptConfigJson'
+import type { Approximation } from '../approximation'
+import type { CompilerOptions } from '../compilerOptions'
+import { type ConfigJson, enumOptionNames } from '../configJson'
+import type { Diagnostic } from '../diagnostic'
+import { createDisposeGuard } from '../disposeGuard'
+import { disposeSymbol } from '../disposeSymbol'
+import {
+  JsxEmit,
+  ModuleDetectionKind,
+  ModuleKind,
+  ModuleResolutionKind,
+  NewLineKind,
+  ScriptTarget,
+} from '../enums'
+import { locateDiagnostics } from '../locateDiagnostics'
+import { type DefaultsMode, markFromConfigFile, prepareConfigJson } from '../prepareConfigJson'
+import type { DocumentIdentifier, ParsedCommandLine, Program } from '../program'
+import { toFileName } from '../toFileName'
+import type {
+  ClassicCompilerOptions,
+  ClassicDiagnostic,
+  ClassicMessageChain,
+  ClassicProgram,
+  ClassicSourceFile,
+  ClassicTypeScript,
+} from './classicTypeScript'
+
+const withoutUndefined = <T extends object>(value: T) =>
+  Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined)) as T
+
+const enumNameAliases: Record<string, string> = {
+  NodeJs: 'Node10',
+  CarriageReturnLineFeed: 'CRLF',
+  LineFeed: 'LF',
+}
+
+const bridgeEnums = {
+  target: ScriptTarget,
+  module: ModuleKind,
+  moduleResolution: ModuleResolutionKind,
+  jsx: JsxEmit,
+  newLine: NewLineKind,
+  moduleDetection: ModuleDetectionKind,
+} as const
+
+const classicEnums = (ts: ClassicTypeScript) =>
+  ({
+    target: ts.ScriptTarget,
+    module: ts.ModuleKind,
+    moduleResolution: ts.ModuleResolutionKind,
+    jsx: ts.JsxEmit,
+    newLine: ts.NewLineKind,
+    moduleDetection: ts.ModuleDetectionKind,
+  }) as const
+
+const isEsModule = (module: unknown) =>
+  ['es2015', 'es2020', 'es2022', 'esnext', 'preserve'].includes(String(module))
+
+// Before 6.0, `bundler` resolution is rejected unless `module` is an ES module kind.
+// `node10` is the resolution 7.1's bundler behavior is closest to among the ones left.
+const fitBundlerToModule = (json: ConfigJson, defaultKeys: ReadonlySet<string>, major: number) =>
+  major >= 6 ||
+  json.moduleResolution !== 'bundler' ||
+  json.module === undefined ||
+  isEsModule(json.module)
+    ? { json, approximations: [] }
+    : {
+        json: { ...json, moduleResolution: 'node10' },
+        approximations: [
+          {
+            option: 'moduleResolution',
+            source: defaultKeys.has('moduleResolution') ? 'default' : 'explicit',
+            requested: 'bundler',
+            applied: 'node10',
+          } satisfies Approximation,
+        ],
+      }
+
+/** The classic backend: TypeScript 4.9 to 6.x, driven through the `ts` namespace in process. */
+export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: string) => {
+  const major = Number(ts.version.split('.')[0])
+  const declarations = new Map(
+    ts.optionDeclarations.map((declaration) => [declaration.name, declaration]),
+  )
+  const support: OptionSupport = {
+    has: (option) => declarations.has(option),
+    values: (option) => {
+      const type = declarations.get(option)?.type
+      return type instanceof Map ? [...type.keys()] : undefined
+    },
+    // Classic TypeScript always deduplicates packages that share a package id.
+    builtIn: { deduplicatePackages: true },
+  }
+  const enums = classicEnums(ts)
+
+  const fromClassicEnum = (option: (typeof enumOptionNames)[number], value: unknown) => {
+    const bridgeEnum: Record<string, number> = bridgeEnums[option]
+    const classicEnum = enums[option]
+    const name = Object.keys(classicEnum).find(
+      (candidate) =>
+        classicEnum[candidate] === value && (enumNameAliases[candidate] ?? candidate) in bridgeEnum,
+    )
+    if (name === undefined)
+      throw new Error(`Unknown ${option} value ${String(value)} from TypeScript ${ts.version}.`)
+    return bridgeEnum[enumNameAliases[name] ?? name]
+  }
+
+  const fromClassicOptions = (options: ClassicCompilerOptions) => {
+    const { pathsBasePath, paths, ...rest } = options
+    const converted: Record<string, unknown> = Object.fromEntries(
+      Object.entries(rest).map(([option, value]) => [
+        option,
+        (enumOptionNames as readonly string[]).includes(option)
+          ? fromClassicEnum(option as (typeof enumOptionNames)[number], value)
+          : value,
+      ]),
+    )
+    // Classic TypeScript resolves relative `paths` against `pathsBasePath`, which has no
+    // 7.1 counterpart. Absolute mappings resolve the same way without it.
+    if (paths !== undefined) {
+      const base = typeof pathsBasePath === 'string' ? pathsBasePath : currentDirectory
+      converted.paths = Object.fromEntries(
+        Object.entries(paths as Record<string, string[]>).map(([pattern, targets]) => [
+          pattern,
+          targets.map((target) =>
+            isAbsolute(target) ? target : resolve(base, target).split('\\').join('/'),
+          ),
+        ]),
+      )
+    }
+    return converted as CompilerOptions
+  }
+
+  const toClassicOptions = (json: ConfigJson, configFilePath: unknown) => {
+    const { options, errors } = ts.convertCompilerOptionsFromJson(json, currentDirectory)
+    if (errors.length > 0) {
+      throw new Error(
+        `TypeScript ${ts.version} rejected compiler options: ${errors.map((error) => toDiagnostic(error).text).join(' ')}`,
+      )
+    }
+    return configFilePath === undefined ? options : { ...options, configFilePath }
+  }
+
+  const chainToDiagnostics = (
+    chain: readonly ClassicMessageChain[] | undefined,
+    location: Pick<Diagnostic, 'fileName' | 'pos' | 'end'>,
+  ): Diagnostic[] | undefined =>
+    chain?.map((link) =>
+      withoutUndefined({
+        ...location,
+        code: link.code,
+        category: link.category as Diagnostic['category'],
+        text: link.messageText,
+        messageChain: chainToDiagnostics(link.next, location),
+      }),
+    )
+
+  const toDiagnostic = (diagnostic: ClassicDiagnostic): Diagnostic => {
+    const pos = diagnostic.start ?? 0
+    const end = pos + (diagnostic.length ?? 0)
+    const fileName = diagnostic.file?.fileName
+    const head = typeof diagnostic.messageText === 'string' ? undefined : diagnostic.messageText
+    return withoutUndefined({
+      fileName,
+      pos,
+      end,
+      code: diagnostic.code,
+      category: diagnostic.category as Diagnostic['category'],
+      source: diagnostic.source,
+      text: head === undefined ? (diagnostic.messageText as string) : head.messageText,
+      reportsUnnecessary: diagnostic.reportsUnnecessary === undefined ? undefined : true,
+      reportsDeprecated: diagnostic.reportsDeprecated === undefined ? undefined : true,
+      messageChain: chainToDiagnostics(head?.next, { fileName, pos, end }),
+      relatedInformation: diagnostic.relatedInformation?.map(toDiagnostic),
+    })
+  }
+
+  const fromClassicDiagnostics = (diagnostics: readonly ClassicDiagnostic[]) => {
+    const texts = new Map<string, string>()
+    const collectTexts = (diagnostic: ClassicDiagnostic) => {
+      if (diagnostic.file !== undefined) texts.set(diagnostic.file.fileName, diagnostic.file.text)
+      diagnostic.relatedInformation?.forEach(collectTexts)
+    }
+    diagnostics.forEach(collectTexts)
+    return locateDiagnostics(diagnostics.map(toDiagnostic), (fileName) => texts.get(fileName))
+  }
+
+  const wrapProgram = (program: ClassicProgram, compiledOptions: CompilerOptions): Program => {
+    const guard = createDisposeGuard('program')
+    const sourceFilesOf = (file: DocumentIdentifier | readonly DocumentIdentifier[] | undefined) =>
+      file === undefined
+        ? undefined
+        : (Array.isArray(file) ? file : [file]).flatMap((one: DocumentIdentifier) => {
+            const sourceFile = program.getSourceFile(toFileName(one, currentDirectory))
+            return sourceFile === undefined ? [] : [sourceFile]
+          })
+    const perFile =
+      (collect: (sourceFile?: ClassicSourceFile) => readonly ClassicDiagnostic[]) =>
+      (file?: DocumentIdentifier | readonly DocumentIdentifier[]) => {
+        guard.ensureAlive()
+        const sourceFiles = sourceFilesOf(file)
+        const diagnostics =
+          sourceFiles === undefined
+            ? collect()
+            : sourceFiles.flatMap((sourceFile) => collect(sourceFile))
+        return fromClassicDiagnostics(diagnostics)
+      }
+    const whole = (collect: () => readonly ClassicDiagnostic[]) => () => {
+      guard.ensureAlive()
+      return fromClassicDiagnostics(collect())
+    }
+    const dispose = () => {
+      guard.markDisposed()
+    }
+    return {
+      getCurrentDirectory: () => currentDirectory,
+      getCompilerOptions: () => {
+        guard.ensureAlive()
+        return compiledOptions
+      },
+      getRootFileNames: () => {
+        guard.ensureAlive()
+        return program.getRootFileNames()
+      },
+      getSourceFileNames: () => {
+        guard.ensureAlive()
+        return program.getSourceFiles().map((sourceFile) => sourceFile.fileName)
+      },
+      getSyntacticDiagnostics: perFile((sourceFile) => program.getSyntacticDiagnostics(sourceFile)),
+      getSemanticDiagnostics: perFile((sourceFile) => program.getSemanticDiagnostics(sourceFile)),
+      // Classic programs only answer suggestions per file, so "all files" is collected file by file.
+      getSuggestionDiagnostics: perFile((sourceFile) =>
+        sourceFile === undefined
+          ? program.getSourceFiles().flatMap((each) => program.getSuggestionDiagnostics(each))
+          : program.getSuggestionDiagnostics(sourceFile),
+      ),
+      getDeclarationDiagnostics: perFile((sourceFile) =>
+        program.getDeclarationDiagnostics(sourceFile),
+      ),
+      getProgramDiagnostics: whole(() => program.getOptionsDiagnostics()),
+      getGlobalDiagnostics: whole(() => program.getGlobalDiagnostics()),
+      getConfigFileParsingDiagnostics: whole(() => program.getConfigFileParsingDiagnostics()),
+      dispose,
+      [disposeSymbol]: dispose,
+    }
+  }
+
+  const createProgram = (
+    rootFiles: readonly DocumentIdentifier[],
+    options: CompilerOptions,
+    defaults: DefaultsMode | undefined,
+  ) => {
+    const { configFilePath, ...userOptions } = options
+    const prepared = prepareConfigJson(userOptions, defaults)
+    const adapted = adaptConfigJson(prepared.json, prepared.defaultKeys, support)
+    const fitted = fitBundlerToModule(adapted.json, prepared.defaultKeys, major)
+    const classicOptions = toClassicOptions(fitted.json, configFilePath)
+    const host = ts.createCompilerHost(classicOptions)
+    host.getCurrentDirectory = () => currentDirectory
+    const program = ts.createProgram({
+      rootNames: rootFiles.map((file) => toFileName(file, currentDirectory)),
+      options: classicOptions,
+      host,
+    })
+    return {
+      program: wrapProgram(program, fromClassicOptions(classicOptions)),
+      approximations: [...adapted.approximations, ...fitted.approximations],
+    }
+  }
+
+  const parseConfigFile = (file: DocumentIdentifier): ParsedCommandLine => {
+    const configFileName = toFileName(file, currentDirectory)
+    const unrecoverable: ClassicDiagnostic[] = []
+    const parsed = ts.getParsedCommandLineOfConfigFile(configFileName, undefined, {
+      ...ts.sys,
+      getCurrentDirectory: () => currentDirectory,
+      onUnRecoverableConfigFileDiagnostic: (diagnostic) => unrecoverable.push(diagnostic),
+    })
+    if (parsed === undefined) {
+      return {
+        fileNames: [],
+        options: markFromConfigFile({ configFilePath: configFileName }),
+        errors: fromClassicDiagnostics(unrecoverable),
+      }
+    }
+    return withoutUndefined({
+      fileNames: parsed.fileNames,
+      options: markFromConfigFile(fromClassicOptions(parsed.options)),
+      errors: fromClassicDiagnostics(parsed.errors),
+      raw: parsed.raw,
+      compileOnSave: parsed.compileOnSave,
+    })
+  }
+
+  return {
+    createProgram,
+    parseConfigFile,
+    close: () => {},
+  }
+}

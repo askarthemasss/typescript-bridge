@@ -2,3 +2,6 @@
 # contributor's core.autocrlf setting, so Biome's formatter (which writes LF)
 # never disagrees with what's checked out on Windows.
 * text=auto eol=lf
+
+# Mixed line endings are the point of this fixture.
+test/fixtures/spans/m.ts -text

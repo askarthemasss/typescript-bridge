@@ -1,11 +1,13 @@
 import { defineConfig } from 'tsdown'
 
 export default defineConfig({
-  entry: ['src/index.ts'],
+  entry: ['src/sync.ts'],
   format: ['esm', 'cjs'],
   dts: true,
   clean: true,
-  // Node >= 22 supports ES2024
-  target: 'node22',
+  // Matches engines.node, which follows TypeScript 7.1's own engines field.
+  target: 'node16.20',
   platform: 'node',
+  // loadBackend resolves TypeScript with import.meta.url, which the CJS build has to shim.
+  shims: true,
 })
