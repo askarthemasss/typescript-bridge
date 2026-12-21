@@ -2,20 +2,31 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { absolutizePaths } from '../absolutizePaths'
 import { adaptConfigJson } from '../adaptConfigJson'
+import type { ForeignNode } from '../ast/createForeignAst'
+import { createUnstableAst, type UnstableAstModule } from '../ast/unstableAst'
+import type { CheckerMethod, Project } from '../checker'
 import type { CompilerOptions } from '../compilerOptions'
 import type { Diagnostic } from '../diagnostic'
 import { createDisposeGuard } from '../disposeGuard'
 import { disposeSymbol } from '../disposeSymbol'
+import { guardChecker } from '../guardChecker'
+import { lazy } from '../lazy'
 import { locateDiagnostics } from '../locateDiagnostics'
 import { type DefaultsMode, markFromConfigFile, prepareConfigJson } from '../prepareConfigJson'
 import type { DocumentIdentifier, ParsedCommandLine, Program } from '../program'
 import { toFileName } from '../toFileName'
 import { createUnstableSupportProbe } from './createUnstableSupportProbe'
+import {
+  createUnstableChecker,
+  type UnstableChecker,
+  type UnstableCheckerModule,
+  unstableCheckerCapability,
+} from './unstableChecker'
 
 type FileDiagnostics = (file?: string) => readonly Diagnostic[]
 
 /** The members of `typescript/unstable/sync` (TypeScript 7.0) that the unstable backend uses. */
-export type UnstableTypeScript = {
+export type UnstableTypeScript = UnstableCheckerModule & {
   API: new (options: {
     cwd: string
     fs: {
@@ -34,7 +45,7 @@ export type UnstableTypeScript = {
         rootFiles: readonly string[]
         program: {
           getSourceFileNames: () => readonly string[]
-          getSourceFile: (fileName: string) => { text: string } | undefined
+          getSourceFile: (fileName: string) => (ForeignNode & { text: string }) | undefined
           getSyntacticDiagnostics: FileDiagnostics
           getSemanticDiagnostics: FileDiagnostics
           getSuggestionDiagnostics: FileDiagnostics
@@ -43,6 +54,7 @@ export type UnstableTypeScript = {
           getGlobalDiagnostics: () => readonly Diagnostic[]
           getConfigFileParsingDiagnostics: () => readonly Diagnostic[]
         }
+        checker: UnstableChecker
       }[]
       dispose: () => void
     }
@@ -65,7 +77,13 @@ const virtualConfigArtifacts = [
  * files. `createProgram` writes an in-memory tsconfig that the compiler reads through
  * the API's filesystem callbacks, so nothing is written to disk.
  */
-export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: string) => {
+export const createUnstableBackend = (
+  ts: UnstableTypeScript,
+  astModule: UnstableAstModule,
+  currentDirectory: string,
+  version: string,
+) => {
+  const ast = createUnstableAst(astModule)
   const virtualConfigs = new Map<string, string>()
   const api = new ts.API({
     cwd: currentDirectory,
@@ -210,11 +228,26 @@ export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: 
       snapshot.dispose()
       virtualConfigs.delete(configName)
     }
+    const projectOf = lazy(
+      (): Project => ({
+        program,
+        checker: guardChecker(
+          createUnstableChecker(ts, project.checker, ast, version),
+          guard.ensureAlive,
+        ),
+        configFileName: undefined,
+        currentDirectory,
+      }),
+    )
     const program: Program = {
       getCurrentDirectory: () => currentDirectory,
       getCompilerOptions: alive(() => compiledOptions),
       getRootFileNames: alive(() => project.rootFiles),
       getSourceFileNames: alive(() => native.getSourceFileNames()),
+      getSourceFile: alive((file: DocumentIdentifier) => {
+        const sourceFile = native.getSourceFile(toFileName(file, currentDirectory))
+        return sourceFile === undefined ? undefined : ast.wrapSourceFile(sourceFile)
+      }),
       getSyntacticDiagnostics: perFile((file) => native.getSyntacticDiagnostics(file)),
       getSemanticDiagnostics: perFile((file) => native.getSemanticDiagnostics(file)),
       getSuggestionDiagnostics: perFile((file) => native.getSuggestionDiagnostics(file)),
@@ -230,6 +263,7 @@ export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: 
       ),
       getGlobalDiagnostics: alive(() => located(native.getGlobalDiagnostics())),
       getConfigFileParsingDiagnostics: alive(() => []),
+      getProject: alive(projectOf),
       dispose,
       [disposeSymbol]: dispose,
     }
@@ -254,6 +288,7 @@ export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: 
   return {
     createProgram,
     parseConfigFile,
+    checkerCapability: (method: CheckerMethod) => unstableCheckerCapability(ts, method),
     close: () => {
       for (const program of livePrograms) program.dispose()
       api.close()

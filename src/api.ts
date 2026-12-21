@@ -1,6 +1,6 @@
 import { type Approximation, ApproximationError } from './approximation'
 import { type BackendInfo, loadBackend } from './backend/loadBackend'
-import { type Capability, capabilityOf, type Feature } from './capability'
+import { type Capability, capabilityOf, checkerMethodOf, type Feature } from './capability'
 import type { CompilerOptions } from './compilerOptions'
 import { createDisposeGuard } from './disposeGuard'
 import { disposeSymbol } from './disposeSymbol'
@@ -66,7 +66,12 @@ export class API {
     const backend = this.#backend.info
     this.bridge = {
       backend,
-      capability: (feature) => capabilityOf(backend.kind, feature),
+      capability: (feature) => {
+        const method = checkerMethodOf(feature)
+        return method === undefined
+          ? capabilityOf(backend.kind, feature as Exclude<Feature, `checker.${string}`>)
+          : this.#backend.checkerCapability(method)
+      },
       approximationsOf: (program) => this.#approximations.get(program) ?? [],
     }
   }

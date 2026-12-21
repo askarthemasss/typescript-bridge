@@ -1,6 +1,8 @@
 import { absolutizePaths } from '../absolutizePaths'
 import { adaptConfigJson, type OptionSupport } from '../adaptConfigJson'
 import type { Approximation } from '../approximation'
+import { createClassicAst } from '../ast/classicAst'
+import type { CheckerMethod, Project } from '../checker'
 import type { CompilerOptions } from '../compilerOptions'
 import { type ConfigJson, enumOptionNames } from '../configJson'
 import type { Diagnostic } from '../diagnostic'
@@ -14,10 +16,13 @@ import {
   NewLineKind,
   ScriptTarget,
 } from '../enums'
+import { guardChecker } from '../guardChecker'
+import { lazy } from '../lazy'
 import { locateDiagnostics } from '../locateDiagnostics'
 import { type DefaultsMode, markFromConfigFile, prepareConfigJson } from '../prepareConfigJson'
 import type { DocumentIdentifier, ParsedCommandLine, Program } from '../program'
 import { toFileName } from '../toFileName'
+import { classicCheckerCapability, createClassicChecker } from './classicChecker'
 import type {
   ClassicCompilerOptions,
   ClassicDiagnostic,
@@ -94,6 +99,13 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
     builtIn: { deduplicatePackages: true },
   }
   const enums = classicEnums(ts)
+  const ast = createClassicAst(ts)
+  // An empty program, only to read which methods this version's checker has.
+  const probeChecker = lazy(() =>
+    ts
+      .createProgram({ rootNames: [], options: { noLib: true }, host: ts.createCompilerHost({}) })
+      .getTypeChecker(),
+  )
 
   const fromClassicEnum = (option: (typeof enumOptionNames)[number], value: unknown) => {
     const bridgeEnum: Readonly<Record<string, number | string>> = bridgeEnums[option]
@@ -222,6 +234,17 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
     const dispose = () => {
       if (guard.markDisposed()) livePrograms.delete(wrapped)
     }
+    const project = lazy(
+      (): Project => ({
+        program: wrapped,
+        checker: guardChecker(
+          createClassicChecker(ts, program.getTypeChecker(), ast),
+          guard.ensureAlive,
+        ),
+        configFileName: undefined,
+        currentDirectory,
+      }),
+    )
     const wrapped: Program = {
       getCurrentDirectory: () => currentDirectory,
       getCompilerOptions: () => {
@@ -235,6 +258,11 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
       getSourceFileNames: () => {
         guard.ensureAlive()
         return program.getSourceFiles().map((sourceFile) => sourceFile.fileName)
+      },
+      getSourceFile: (file) => {
+        guard.ensureAlive()
+        const sourceFile = program.getSourceFile(toFileName(file, currentDirectory))
+        return sourceFile === undefined ? undefined : ast.wrapSourceFile(sourceFile)
       },
       getSyntacticDiagnostics: perFile((sourceFile) => program.getSyntacticDiagnostics(sourceFile)),
       getSemanticDiagnostics: perFile((sourceFile) => program.getSemanticDiagnostics(sourceFile)),
@@ -250,6 +278,10 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
       getProgramDiagnostics: whole(() => program.getOptionsDiagnostics()),
       getGlobalDiagnostics: whole(() => program.getGlobalDiagnostics()),
       getConfigFileParsingDiagnostics: whole(() => program.getConfigFileParsingDiagnostics()),
+      getProject: () => {
+        guard.ensureAlive()
+        return project()
+      },
       dispose,
       [disposeSymbol]: dispose,
     }
@@ -302,6 +334,7 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
   return {
     createProgram,
     parseConfigFile,
+    checkerCapability: (method: CheckerMethod) => classicCheckerCapability(probeChecker(), method),
     close: () => {
       for (const program of livePrograms) program.dispose()
     },

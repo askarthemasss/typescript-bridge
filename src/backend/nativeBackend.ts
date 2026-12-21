@@ -1,7 +1,11 @@
+import type { Capability } from '../capability'
+import type { Project } from '../checker'
 import type { CompilerOptions } from '../compilerOptions'
 import { createDisposeGuard } from '../disposeGuard'
 import { disposeSymbol } from '../disposeSymbol'
+import { guardChecker } from '../guardChecker'
 import { latestDefaults } from '../latestDefaults'
+import { lazy } from '../lazy'
 import { type DefaultsMode, markFromConfigFile, prepareConfigJson } from '../prepareConfigJson'
 import type { DocumentIdentifier, ParsedCommandLine, Program } from '../program'
 
@@ -49,11 +53,22 @@ export const createNativeBackend = (ts: NativeTypeScript, currentDirectory: stri
       livePrograms.delete(program)
       native.dispose()
     }
+    // 7.1's project holds its own program; the bridge's holds the wrapper with the guard.
+    const project = lazy((): Project => {
+      const { checker, currentDirectory } = native.getProject()
+      return {
+        program,
+        checker: guardChecker(checker, guard.ensureAlive),
+        configFileName: undefined,
+        currentDirectory,
+      }
+    })
     const program: Program = {
       getCurrentDirectory: () => native.getCurrentDirectory(),
       getCompilerOptions: alive(() => compiledOptions),
       getRootFileNames: alive(() => native.getRootFileNames()),
       getSourceFileNames: alive(() => native.getSourceFileNames()),
+      getSourceFile: alive((file) => native.getSourceFile(file)),
       getSyntacticDiagnostics: alive((file) => native.getSyntacticDiagnostics(file)),
       getSemanticDiagnostics: alive((file) => native.getSemanticDiagnostics(file)),
       getSuggestionDiagnostics: alive((file) => native.getSuggestionDiagnostics(file)),
@@ -61,6 +76,7 @@ export const createNativeBackend = (ts: NativeTypeScript, currentDirectory: stri
       getProgramDiagnostics: alive(() => native.getProgramDiagnostics()),
       getGlobalDiagnostics: alive(() => native.getGlobalDiagnostics()),
       getConfigFileParsingDiagnostics: alive(() => native.getConfigFileParsingDiagnostics()),
+      getProject: alive(project),
       dispose,
       [disposeSymbol]: dispose,
     }
@@ -74,6 +90,7 @@ export const createNativeBackend = (ts: NativeTypeScript, currentDirectory: stri
       const parsed = api.parseConfigFile(file)
       return { ...parsed, options: markFromConfigFile(parsed.options) }
     },
+    checkerCapability: (): Capability => 'native',
     close: () => {
       for (const program of livePrograms) program.dispose()
       api.close()

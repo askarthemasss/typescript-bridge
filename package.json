@@ -34,16 +34,40 @@
   "type": "module",
   "main": "dist/sync.cjs",
   "module": "dist/sync.mjs",
-  "types": "dist/sync.d.mts",
+  "types": "dist/sync.d.cts",
   "typesVersions": {
+    "<5.2": {
+      "sync": [
+        "./dist/ts5.1/sync.d.cts"
+      ],
+      "async": [
+        "./dist/ts5.1/async.d.cts"
+      ],
+      "ast": [
+        "./dist/ts5.1/ast.d.cts"
+      ],
+      "dist/*": [
+        "./dist/ts5.1/*"
+      ]
+    },
     "*": {
       "sync": [
         "./dist/sync.d.cts"
+      ],
+      "async": [
+        "./dist/async.d.cts"
+      ],
+      "ast": [
+        "./dist/ast.d.cts"
       ]
     }
   },
   "exports": {
     ".": {
+      "types@<5.2": {
+        "import": "./dist/ts5.1/sync.d.mts",
+        "require": "./dist/ts5.1/sync.d.cts"
+      },
       "types": {
         "import": "./dist/sync.d.mts",
         "require": "./dist/sync.d.cts"
@@ -52,12 +76,40 @@
       "require": "./dist/sync.cjs"
     },
     "./sync": {
+      "types@<5.2": {
+        "import": "./dist/ts5.1/sync.d.mts",
+        "require": "./dist/ts5.1/sync.d.cts"
+      },
       "types": {
         "import": "./dist/sync.d.mts",
         "require": "./dist/sync.d.cts"
       },
       "import": "./dist/sync.mjs",
       "require": "./dist/sync.cjs"
+    },
+    "./async": {
+      "types@<5.2": {
+        "import": "./dist/ts5.1/async.d.mts",
+        "require": "./dist/ts5.1/async.d.cts"
+      },
+      "types": {
+        "import": "./dist/async.d.mts",
+        "require": "./dist/async.d.cts"
+      },
+      "import": "./dist/async.mjs",
+      "require": "./dist/async.cjs"
+    },
+    "./ast": {
+      "types@<5.2": {
+        "import": "./dist/ts5.1/ast.d.mts",
+        "require": "./dist/ts5.1/ast.d.cts"
+      },
+      "types": {
+        "import": "./dist/ast.d.mts",
+        "require": "./dist/ast.d.cts"
+      },
+      "import": "./dist/ast.mjs",
+      "require": "./dist/ast.cjs"
     },
     "./schemas/tsconfig.schema.json": "./schemas/tsconfig.schema.json",
     "./schemas/jsconfig.schema.json": "./schemas/jsconfig.schema.json",
@@ -77,7 +129,7 @@
     "typescript": ">=4.9.0-0 <7.0.0-0 || >=7.0.0-0 <7.1.0-0 || >=7.1.0-0 <8.0.0-0"
   },
   "scripts": {
-    "build": "tsdown",
+    "build": "tsdown && node scripts/build-legacy-types.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
@@ -97,10 +149,12 @@
     "semver": "^7.8.6"
   },
   "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.6",
     "@biomejs/biome": "^2.6.11",
     "@types/node": "^22.20.8",
     "@types/semver": "^7.8.0",
     "@vitest/coverage-v8": "^5.1.2",
+    "publint": "^0.3.25",
     "tsdown": "^0.23.11",
     "typescript": "^6.0.3",
     "typescript-4.9": "npm:typescript@~4.9.5",

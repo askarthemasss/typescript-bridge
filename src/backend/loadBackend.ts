@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module'
 import satisfies from 'semver/functions/satisfies.js'
+import type { UnstableAstModule } from '../ast/unstableAst'
 import { createClassicBackend } from './classicBackend'
 import type { ClassicTypeScript } from './classicTypeScript'
 import { createNativeBackend, type NativeTypeScript } from './nativeBackend'
@@ -86,7 +87,9 @@ export const loadBackend = (specifier: string, currentDirectory: string) => {
         info,
         ...createUnstableBackend(
           requireEsm(`${specifier}/unstable/sync`, version) as UnstableTypeScript,
+          requireEsm(`${specifier}/unstable/ast`, version) as UnstableAstModule,
           currentDirectory,
+          version,
         ),
       }
     case 'native':

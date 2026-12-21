@@ -4,7 +4,19 @@ export type { Approximation } from './approximation'
 export { ApproximationError } from './approximation'
 export type { BackendInfo, BackendKind } from './backend/loadBackend'
 export { findTypeScriptInstallations, UnsupportedTypeScriptError } from './backend/loadBackend'
-export type { Capability, Feature } from './capability'
+export type { Capability, CheckerFeature, Feature } from './capability'
+export type {
+  Checker,
+  CheckerMethod,
+  IndexInfo,
+  NodeHandle,
+  Project,
+  Signature,
+  Symbol,
+  Type,
+  TypePredicate,
+} from './checker'
+export { UnavailableError } from './checker'
 export type { CompilerOptions } from './compilerOptions'
 export type { Diagnostic, DiagnosticPosition, DiagnosticSourceLine } from './diagnostic'
 export { documentURIToFileName, fileNameToDocumentURI } from './documentUri'
@@ -19,3 +31,15 @@ export {
 } from './enums'
 export type { DefaultsMode } from './prepareConfigJson'
 export type { DocumentIdentifier, ParsedCommandLine, Program } from './program'
+export { CheckFlags } from './typescript71/enums/checkFlags.js'
+export { ElementFlags } from './typescript71/enums/elementFlags.js'
+export { IndexKind } from './typescript71/enums/indexKind.js'
+export { NodeBuilderFlags } from './typescript71/enums/nodeBuilderFlags.js'
+export { ObjectFlags } from './typescript71/enums/objectFlags.js'
+export { SignatureFlags } from './typescript71/enums/signatureFlags.js'
+export { SignatureKind } from './typescript71/enums/signatureKind.js'
+export { SymbolFlags } from './typescript71/enums/symbolFlags.js'
+export { SymbolFormatFlags } from './typescript71/enums/symbolFormatFlags.js'
+export { TypeFlags } from './typescript71/enums/typeFlags.js'
+export { TypeFormatFlags } from './typescript71/enums/typeFormatFlags.js'
+export { TypePredicateKind } from './typescript71/enums/typePredicateKind.js'
