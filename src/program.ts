@@ -13,7 +13,8 @@ type FileDiagnostics = (
  * A compiled program, with the method names and results of TypeScript 7.1's `Program`.
  *
  * Release it with `dispose()` or a `using` declaration once it is no longer needed.
- * Calling a method after that throws.
+ * Closing the API that created it disposes it too. After that every method throws,
+ * except `getCurrentDirectory`, which keeps answering as in TypeScript 7.1.
  */
 export type Program = {
   getCurrentDirectory: () => string

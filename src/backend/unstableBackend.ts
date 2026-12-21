@@ -119,6 +119,7 @@ export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: 
     }
   }
   const { probe, support } = createUnstableSupportProbe(openConfigs, builtIn)
+  const livePrograms = new Set<Program>()
 
   const createProgram = (
     rootFiles: readonly DocumentIdentifier[],
@@ -126,7 +127,7 @@ export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: 
     defaults: DefaultsMode | undefined,
   ) => {
     const {
-      configFilePath: _,
+      configFilePath,
       pathsBasePath,
       ...rest
     }: CompilerOptions & { pathsBasePath?: unknown } = options
@@ -179,13 +180,33 @@ export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: 
           files.flatMap((one: DocumentIdentifier) => method(toFileName(one, currentDirectory))),
         )
       }
+    // Errors about options point into the generated tsconfig. 7.1 has no file for them
+    // and reports them without a location.
+    const withoutGeneratedLocation = (diagnostic: Diagnostic): Diagnostic => {
+      if (diagnostic.fileName !== configName) return diagnostic
+      const { fileName: _, messageChain, relatedInformation, ...rest } = diagnostic
+      return {
+        ...rest,
+        pos: -1,
+        end: -1,
+        ...(messageChain === undefined
+          ? {}
+          : { messageChain: messageChain.map(withoutGeneratedLocation) }),
+        ...(relatedInformation === undefined
+          ? {}
+          : { relatedInformation: relatedInformation.map(withoutGeneratedLocation) }),
+      }
+    }
     const configParsingErrors = () =>
       native
         .getConfigFileParsingDiagnostics()
         .filter(({ code }) => !virtualConfigArtifacts.includes(code))
-    const { configFilePath: __, ...compiledOptions } = project.compilerOptions
+    const { configFilePath: _generated, ...nativeOptions } = project.compilerOptions
+    const compiledOptions: CompilerOptions =
+      configFilePath === undefined ? nativeOptions : { ...nativeOptions, configFilePath }
     const dispose = () => {
       if (!guard.markDisposed()) return
+      livePrograms.delete(program)
       snapshot.dispose()
       virtualConfigs.delete(configName)
     }
@@ -201,13 +222,18 @@ export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: 
       // Invalid option values surface as config parsing errors of the generated tsconfig.
       // 7.1 has no config file here and reports them for the program instead.
       getProgramDiagnostics: alive(() =>
-        located([...configParsingErrors(), ...native.getProgramDiagnostics()]),
+        located(
+          [...configParsingErrors(), ...native.getProgramDiagnostics()].map(
+            withoutGeneratedLocation,
+          ),
+        ),
       ),
       getGlobalDiagnostics: alive(() => located(native.getGlobalDiagnostics())),
       getConfigFileParsingDiagnostics: alive(() => []),
       dispose,
       [disposeSymbol]: dispose,
     }
+    livePrograms.add(program)
     return { program, approximations: adapted.approximations }
   }
 
@@ -225,5 +251,12 @@ export const createUnstableBackend = (ts: UnstableTypeScript, currentDirectory: 
     }
   }
 
-  return { createProgram, parseConfigFile, close: () => api.close() }
+  return {
+    createProgram,
+    parseConfigFile,
+    close: () => {
+      for (const program of livePrograms) program.dispose()
+      api.close()
+    },
+  }
 }

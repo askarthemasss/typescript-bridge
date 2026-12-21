@@ -33,8 +33,10 @@ const modulesWithDerivedResolution = [
   'none',
 ]
 
+const latestDefaultsJson = toConfigJson(latestDefaults)
+
 const latestDefaultsFor = (json: ConfigJson) =>
-  Object.entries(latestDefaults).filter(
+  Object.entries(latestDefaultsJson).filter(
     ([option]) =>
       !(option in json) &&
       !(

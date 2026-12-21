@@ -1,4 +1,5 @@
-import type { ConfigJson } from './configJson'
+import type { CompilerOptions } from './compilerOptions'
+import { ModuleKind, ModuleResolutionKind, NewLineKind, ScriptTarget } from './enums'
 
 /**
  * The values TypeScript 7.1 uses for options a caller leaves unset, limited to the
@@ -9,11 +10,11 @@ import type { ConfigJson } from './configJson'
  * from program behavior (import attributes rejected unless `esnext`, package
  * `exports` resolved, `@types` packages not loaded automatically).
  */
-export const latestDefaults: ConfigJson = {
+export const latestDefaults: CompilerOptions = {
   strict: true,
-  target: 'es2026',
-  module: 'es2022',
-  moduleResolution: 'bundler',
+  target: ScriptTarget.ES2026,
+  module: ModuleKind.ES2022,
+  moduleResolution: ModuleResolutionKind.Bundler,
   esModuleInterop: true,
   allowSyntheticDefaultImports: true,
   forceConsistentCasingInFileNames: true,
@@ -22,5 +23,5 @@ export const latestDefaults: ConfigJson = {
   stableTypeOrdering: true,
   deduplicatePackages: true,
   types: [],
-  newLine: 'lf',
+  newLine: NewLineKind.LF,
 }
