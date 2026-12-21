@@ -109,7 +109,10 @@ export class API {
     return this.#backend.parseConfigFile(file)
   }
 
-  /** Releases the backend. For TypeScript 7 this stops the compiler process. */
+  /**
+   * Disposes every program this API created that is still alive, then releases the
+   * backend. For TypeScript 7 this stops the compiler process.
+   */
   close() {
     if (this.#guard.markDisposed()) this.#backend.close()
   }

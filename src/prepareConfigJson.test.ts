@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { toConfigJson } from './configJson'
 import { ModuleKind, NewLineKind, ScriptTarget } from './enums'
 import { latestDefaults } from './latestDefaults'
 import { markFromConfigFile, prepareConfigJson } from './prepareConfigJson'
@@ -9,7 +10,12 @@ describe('prepareConfigJson', () => {
       { target: ScriptTarget.ES2020, newLine: NewLineKind.CRLF, strict: false },
       undefined,
     )
-    expect(json).toEqual({ ...latestDefaults, target: 'es2020', newLine: 'crlf', strict: false })
+    expect(json).toEqual({
+      ...toConfigJson(latestDefaults),
+      target: 'es2020',
+      newLine: 'crlf',
+      strict: false,
+    })
     expect(defaultKeys.has('target')).toBe(false)
     expect(defaultKeys.has('strict')).toBe(false)
     expect(defaultKeys.has('module')).toBe(true)
@@ -24,7 +30,9 @@ describe('prepareConfigJson', () => {
   })
 
   it('lets the defaults override win over where the options came from', () => {
-    expect(prepareConfigJson(markFromConfigFile({}), 'latest').json).toEqual(latestDefaults)
+    expect(prepareConfigJson(markFromConfigFile({}), 'latest').json).toEqual(
+      toConfigJson(latestDefaults),
+    )
     expect(prepareConfigJson({}, 'native').json).toEqual({})
   })
 

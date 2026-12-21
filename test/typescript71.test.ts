@@ -12,6 +12,7 @@ import {
 } from 'typescript-7.1/sync'
 import { expect, expectTypeOf, it } from 'vitest'
 import type { CompilerOptions } from '../src/compilerOptions'
+import { toConfigJson } from '../src/configJson'
 import { latestDefaults } from '../src/latestDefaults'
 import * as bridge from '../src/sync'
 
@@ -37,7 +38,7 @@ it('uses the defaults that the TypeScript 7.1 tsconfig schema declares', () => {
   )
   // module, moduleResolution and types have no declared default; see latestDefaults.ts.
   expect(Object.keys(declared).length).toBeGreaterThan(0)
-  expect(latestDefaults).toMatchObject(declared)
+  expect(toConfigJson(latestDefaults)).toMatchObject(declared)
 })
 
 it('exports the enums of TypeScript 7.1, reverse mapping included', () => {

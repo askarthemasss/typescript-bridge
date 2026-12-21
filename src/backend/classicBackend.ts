@@ -160,9 +160,10 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
       }),
     )
 
+  // TypeScript 7.1 places diagnostics without a location, such as option errors, at -1.
   const toDiagnostic = (diagnostic: ClassicDiagnostic): Diagnostic => {
-    const pos = diagnostic.start ?? 0
-    const end = pos + (diagnostic.length ?? 0)
+    const pos = diagnostic.start ?? -1
+    const end = diagnostic.start === undefined ? -1 : pos + (diagnostic.length ?? 0)
     const fileName = diagnostic.file?.fileName
     const head = typeof diagnostic.messageText === 'string' ? undefined : diagnostic.messageText
     return withoutUndefined({
@@ -189,6 +190,8 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
     diagnostics.forEach(collectTexts)
     return locateDiagnostics(diagnostics.map(toDiagnostic), (fileName) => texts.get(fileName))
   }
+
+  const livePrograms = new Set<Program>()
 
   const wrapProgram = (program: ClassicProgram, compiledOptions: CompilerOptions): Program => {
     const guard = createDisposeGuard('program')
@@ -217,9 +220,9 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
       return fromClassicDiagnostics(collect())
     }
     const dispose = () => {
-      guard.markDisposed()
+      if (guard.markDisposed()) livePrograms.delete(wrapped)
     }
-    return {
+    const wrapped: Program = {
       getCurrentDirectory: () => currentDirectory,
       getCompilerOptions: () => {
         guard.ensureAlive()
@@ -250,6 +253,8 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
       dispose,
       [disposeSymbol]: dispose,
     }
+    livePrograms.add(wrapped)
+    return wrapped
   }
 
   const createProgram = (
@@ -297,6 +302,8 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
   return {
     createProgram,
     parseConfigFile,
-    close: () => {},
+    close: () => {
+      for (const program of livePrograms) program.dispose()
+    },
   }
 }
