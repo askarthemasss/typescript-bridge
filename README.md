@@ -62,6 +62,35 @@ api.bridge.approximationsOf(program)
 
 With `approximation: 'error'`, an option you set explicitly that cannot be honored throws an `ApproximationError` instead. `api.bridge.capability(feature)` tells whether a feature is `native`, `emulated` or `unavailable` on the loaded backend.
 
+### Syntax trees and the checker
+
+`program.getSourceFile()` returns TypeScript 7.1's AST on every backend, and `typescript-bridge/ast` exports 7.1's node guards, visitors and `SyntaxKind`. `program.getProject().checker` is TypeScript 7.1's checker, with symbols, types and signatures in 7.1's shape and 7.1's flag values.
+
+```ts
+import { isIdentifier, type Node } from 'typescript-bridge/ast'
+
+const { checker } = program.getProject()
+const visit = (node: Node) => {
+  if (isIdentifier(node)) console.log(node.text, checker.typeToString(checker.getTypeAtLocation(node)))
+  node.forEachChild(visit)
+}
+visit(program.getSourceFile('index.ts')!)
+```
+
+The checker covers the commonly used part of 7.1's checker. A method the installed TypeScript cannot answer throws an `UnavailableError`, and `api.bridge.capability('checker.<method>')` reports it as `unavailable` beforehand. On TypeScript 7.0, an identifier inside a type reference is typed as `any`, as 7.0 itself does.
+
+### Asynchronous API
+
+`typescript-bridge/async` has the shape of TypeScript 7.1's `typescript/async`: the API, program and checker methods return Promises. It runs the synchronous API underneath, so each call still blocks while TypeScript works. Methods of symbols and types answer synchronously.
+
+```ts
+import { API } from 'typescript-bridge/async'
+
+await using api = new API({ cwd: process.cwd() })
+await using program = await api.createProgram(['index.ts'], {})
+const diagnostics = await program.getSemanticDiagnostics()
+```
+
 ### JSON schemas
 
 The tsconfig, jsconfig and Content Mapper schemas of TypeScript 7.1 are available at the same paths as in TypeScript 7.1, whatever TypeScript is installed:
@@ -78,6 +107,8 @@ import schema from 'typescript-bridge/schemas/tsconfig.schema.json' with { type:
 
 - Node.js >= 16.20 (TypeScript 7 backends need Node.js 20.19, 22.12 or later)
 - TypeScript `>=4.9.0-0 <7.0.0-0 || >=7.0.0-0 <7.1.0-0 || >=7.1.0-0 <8.0.0-0` (peer dependency)
+
+The samples use `using` declarations, which need TypeScript 5.2 or later. With an older TypeScript, call `program.dispose()` and `api.close()` in a `finally` block instead. The type declarations compile on TypeScript 4.9 and later.
 
 Prereleases (betas, RCs and nightlies) of any version in that range run on the bridge. npm only matches prereleases of 4.9.0, 7.0.0 and 7.1.0 against the peer range, so installing another one, such as `7.2.0-beta`, needs `--legacy-peer-deps` or an `overrides` entry.
 

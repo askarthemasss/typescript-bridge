@@ -89,6 +89,7 @@ export const loadBackend = (specifier: string, currentDirectory: string) => {
           requireEsm(`${specifier}/unstable/sync`, version) as UnstableTypeScript,
           requireEsm(`${specifier}/unstable/ast`, version) as UnstableAstModule,
           currentDirectory,
+          version,
         ),
       }
     case 'native':

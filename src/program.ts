@@ -1,3 +1,4 @@
+import type { Project } from './checker'
 import type { CompilerOptions } from './compilerOptions'
 import type { Diagnostic } from './diagnostic'
 import type { disposeSymbol } from './disposeSymbol'
@@ -36,6 +37,8 @@ export type Program = {
   getProgramDiagnostics: () => readonly Diagnostic[]
   getGlobalDiagnostics: () => readonly Diagnostic[]
   getConfigFileParsingDiagnostics: () => readonly Diagnostic[]
+  /** The program with its type checker. The checker's methods throw once the program is disposed. */
+  getProject: () => Project
   dispose: () => void
   [disposeSymbol]: () => void
 }

@@ -17,6 +17,8 @@ const run = (format, { API }) => {
     const program = api.createProgram(fileNames, options)
     const codes = program.getSemanticDiagnostics().map(({ code }) => code)
     assert.ok(codes.includes(2322), `${format} ${alias}: expected TS2322, got ${codes.join(', ')}`)
+    const { checker } = program.getProject()
+    assert.equal(checker.typeToString(checker.getStringType()), 'string', `${format} ${alias}`)
     console.log(
       `${process.version} ${format} ${alias} (${api.bridge.backend.kind}): ${codes.join(', ')}`,
     )
@@ -25,5 +27,27 @@ const run = (format, { API }) => {
   }
 }
 
-run('cjs', require(path.join(root, 'dist/sync.cjs')))
-import(pathToFileURL(path.join(root, 'dist/sync.mjs')).href).then((esm) => run('esm', esm))
+const runAsync = async (format, { API }) => {
+  for (const alias of aliases) {
+    const api = new API({ cwd: fixture, typescript: alias })
+    const { fileNames, options } = await api.parseConfigFile('tsconfig.json')
+    const program = await api.createProgram(fileNames, options)
+    const codes = (await program.getSemanticDiagnostics()).map(({ code }) => code)
+    assert.ok(codes.includes(2322), `async ${format} ${alias}: expected TS2322`)
+    await program.dispose()
+    await api.close()
+  }
+  console.log(`${process.version} async ${format}: ok`)
+}
+
+const main = async () => {
+  run('cjs', require(path.join(root, 'dist/sync.cjs')))
+  run('esm', await import(pathToFileURL(path.join(root, 'dist/sync.mjs')).href))
+  await runAsync('cjs', require(path.join(root, 'dist/async.cjs')))
+  await runAsync('esm', await import(pathToFileURL(path.join(root, 'dist/async.mjs')).href))
+}
+
+main().catch((error) => {
+  console.error(error)
+  process.exitCode = 1
+})

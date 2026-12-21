@@ -1,0 +1,163 @@
+import { type APIOptions, type Bridge, API as SyncAPI } from './api'
+import { type Checker, checkerMethods } from './checker'
+import type { CompilerOptions } from './compilerOptions'
+import type { DocumentIdentifier, ParsedCommandLine, Program } from './program'
+
+// Node.js before 18.18 has no `Symbol.asyncDispose`; see disposeSymbol.ts.
+const asyncDisposeSymbol: typeof Symbol.asyncDispose =
+  Symbol.asyncDispose ?? (Symbol.for('Symbol.asyncDispose') as typeof Symbol.asyncDispose)
+
+type Promised<F> = F extends (...args: infer A) => infer R ? (...args: A) => Promise<R> : never
+
+/**
+ * The checker of the asynchronous API: TypeScript 7.1's checker methods, each returning a
+ * Promise. The symbols, types and signatures it resolves to are those of the synchronous
+ * API, whose own methods answer synchronously.
+ */
+export type AsyncChecker = { [Method in keyof Checker]: Promised<Checker[Method]> }
+
+export type AsyncProject = {
+  readonly program: AsyncProgram
+  readonly checker: AsyncChecker
+  readonly configFileName: string | undefined
+  readonly currentDirectory: string
+}
+
+type AsyncMethods<Keys extends keyof Program> = { [Key in Keys]: Promised<Program[Key]> }
+
+/**
+ * A compiled program, shaped like TypeScript 7.1's `Program` from `typescript/async`:
+ * the methods that 7.1 answers without a round trip stay synchronous.
+ */
+export type AsyncProgram = Pick<
+  Program,
+  'getCurrentDirectory' | 'getCompilerOptions' | 'getRootFileNames'
+> &
+  AsyncMethods<
+    | 'getSourceFileNames'
+    | 'getSourceFile'
+    | 'getSyntacticDiagnostics'
+    | 'getSemanticDiagnostics'
+    | 'getSuggestionDiagnostics'
+    | 'getDeclarationDiagnostics'
+    | 'getProgramDiagnostics'
+    | 'getGlobalDiagnostics'
+    | 'getConfigFileParsingDiagnostics'
+    | 'dispose'
+  > & {
+    getProject: () => AsyncProject
+    [asyncDisposeSymbol]: () => Promise<void>
+  }
+
+// The work runs synchronously; an async function turns its result or throw into a Promise.
+const promised =
+  <A extends unknown[], R>(method: (...args: A) => R) =>
+  async (...args: A) =>
+    method(...args)
+
+const toAsyncChecker = (checker: Checker) =>
+  Object.fromEntries(
+    checkerMethods.map((method) => [
+      method,
+      promised((...args: unknown[]) =>
+        (checker[method] as (...args: unknown[]) => unknown)(...args),
+      ),
+    ]),
+  ) as AsyncChecker
+
+const toAsyncProgram = (program: Program): AsyncProgram => {
+  const dispose = promised(program.dispose)
+  const asyncProgram: AsyncProgram = {
+    getCurrentDirectory: program.getCurrentDirectory,
+    getCompilerOptions: program.getCompilerOptions,
+    getRootFileNames: program.getRootFileNames,
+    getSourceFileNames: promised(program.getSourceFileNames),
+    getSourceFile: promised(program.getSourceFile),
+    getSyntacticDiagnostics: promised(program.getSyntacticDiagnostics),
+    getSemanticDiagnostics: promised(program.getSemanticDiagnostics),
+    getSuggestionDiagnostics: promised(program.getSuggestionDiagnostics),
+    getDeclarationDiagnostics: promised(program.getDeclarationDiagnostics),
+    getProgramDiagnostics: promised(program.getProgramDiagnostics),
+    getGlobalDiagnostics: promised(program.getGlobalDiagnostics),
+    getConfigFileParsingDiagnostics: promised(program.getConfigFileParsingDiagnostics),
+    getProject: () => {
+      const { checker, configFileName, currentDirectory } = program.getProject()
+      return {
+        program: asyncProgram,
+        checker: toAsyncChecker(checker),
+        configFileName,
+        currentDirectory,
+      }
+    },
+    dispose,
+    [asyncDisposeSymbol]: dispose,
+  }
+  return asyncProgram
+}
+
+/**
+ * Entry point of the asynchronous API, shaped like TypeScript 7.1's `API` from
+ * `typescript/async`, and running on whichever TypeScript between 4.9 and 7.x is installed.
+ *
+ * It runs the synchronous API and hands back its results as Promises, so each call still
+ * blocks the thread while TypeScript works. It exists so that code written against 7.1's
+ * asynchronous API runs on older versions too.
+ *
+ * @example
+ * await using api = new API({ cwd: projectDir })
+ * const config = await api.parseConfigFile('tsconfig.json')
+ * await using program = await api.createProgram(config.fileNames, config.options)
+ * for (const diagnostic of await program.getSemanticDiagnostics()) console.log(diagnostic.text)
+ *
+ * @throws {UnsupportedTypeScriptError} When the installed TypeScript is outside `>=4.9 <8`.
+ */
+export class API {
+  readonly bridge: AsyncBridge
+  readonly #api: SyncAPI
+  readonly #programs = new WeakMap<AsyncProgram, Program>()
+
+  constructor(options: APIOptions = {}) {
+    this.#api = new SyncAPI(options)
+    const { backend, capability, approximationsOf } = this.#api.bridge
+    this.bridge = {
+      backend,
+      capability,
+      approximationsOf: (program) => {
+        const syncProgram = this.#programs.get(program)
+        return syncProgram === undefined ? [] : approximationsOf(syncProgram)
+      },
+    }
+  }
+
+  getCurrentDirectory() {
+    return this.#api.getCurrentDirectory()
+  }
+
+  /** Creates a program as the synchronous `API.createProgram` does. */
+  async createProgram(
+    rootFiles: readonly DocumentIdentifier[],
+    compilerOptions: CompilerOptions,
+  ): Promise<AsyncProgram> {
+    const program = this.#api.createProgram(rootFiles, compilerOptions)
+    const asyncProgram = toAsyncProgram(program)
+    this.#programs.set(asyncProgram, program)
+    return asyncProgram
+  }
+
+  async parseConfigFile(file: DocumentIdentifier): Promise<ParsedCommandLine> {
+    return this.#api.parseConfigFile(file)
+  }
+
+  async close() {
+    this.#api.close()
+  }
+
+  async [asyncDisposeSymbol]() {
+    this.#api.close()
+  }
+}
+
+/** What typescript-bridge adds next to the TypeScript 7.1 API surface, for the asynchronous API. */
+export type AsyncBridge = Omit<Bridge, 'approximationsOf'> & {
+  approximationsOf: (program: AsyncProgram) => ReturnType<Bridge['approximationsOf']>
+}

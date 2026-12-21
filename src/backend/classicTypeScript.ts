@@ -1,38 +1,40 @@
 import type { ClassicAstTypeScript } from '../ast/classicAst'
 import type { ForeignNode } from '../ast/createForeignAst'
+import type { ClassicCheckerTypeScript, ClassicTypeChecker } from './classicChecker'
 
 /**
  * The members of the `typescript` module (versions 4.9 to 6.x) that the classic
  * backend uses. Declared here instead of importing `typescript`'s own types, which
  * describe a single version and must not reach the bridge's public types.
  */
-export type ClassicTypeScript = ClassicAstTypeScript & {
-  version: string
-  sys: ClassicSystem
-  optionDeclarations: readonly { name: string; type: unknown }[]
-  ScriptTarget: Record<string, string | number>
-  ModuleKind: Record<string, string | number>
-  ModuleResolutionKind: Record<string, string | number>
-  JsxEmit: Record<string, string | number>
-  NewLineKind: Record<string, string | number>
-  ModuleDetectionKind: Record<string, string | number>
-  convertCompilerOptionsFromJson: (
-    json: unknown,
-    basePath: string,
-  ) => { options: ClassicCompilerOptions; errors: readonly ClassicDiagnostic[] }
-  getParsedCommandLineOfConfigFile: (
-    configFileName: string,
-    optionsToExtend: ClassicCompilerOptions | undefined,
-    host: ClassicParseConfigFileHost,
-  ) => ClassicParsedCommandLine | undefined
-  createCompilerHost: (options: ClassicCompilerOptions) => ClassicCompilerHost
-  createProgram: (options: {
-    rootNames: readonly string[]
-    options: ClassicCompilerOptions
-    host: ClassicCompilerHost
-    configFileParsingDiagnostics?: readonly ClassicDiagnostic[]
-  }) => ClassicProgram
-}
+export type ClassicTypeScript = ClassicAstTypeScript &
+  ClassicCheckerTypeScript & {
+    version: string
+    sys: ClassicSystem
+    optionDeclarations: readonly { name: string; type: unknown }[]
+    ScriptTarget: Record<string, string | number>
+    ModuleKind: Record<string, string | number>
+    ModuleResolutionKind: Record<string, string | number>
+    JsxEmit: Record<string, string | number>
+    NewLineKind: Record<string, string | number>
+    ModuleDetectionKind: Record<string, string | number>
+    convertCompilerOptionsFromJson: (
+      json: unknown,
+      basePath: string,
+    ) => { options: ClassicCompilerOptions; errors: readonly ClassicDiagnostic[] }
+    getParsedCommandLineOfConfigFile: (
+      configFileName: string,
+      optionsToExtend: ClassicCompilerOptions | undefined,
+      host: ClassicParseConfigFileHost,
+    ) => ClassicParsedCommandLine | undefined
+    createCompilerHost: (options: ClassicCompilerOptions) => ClassicCompilerHost
+    createProgram: (options: {
+      rootNames: readonly string[]
+      options: ClassicCompilerOptions
+      host: ClassicCompilerHost
+      configFileParsingDiagnostics?: readonly ClassicDiagnostic[]
+    }) => ClassicProgram
+  }
 
 export type ClassicCompilerOptions = Record<string, unknown>
 
@@ -96,4 +98,5 @@ export type ClassicProgram = {
   getGlobalDiagnostics: () => readonly ClassicDiagnostic[]
   getOptionsDiagnostics: () => readonly ClassicDiagnostic[]
   getConfigFileParsingDiagnostics: () => readonly ClassicDiagnostic[]
+  getTypeChecker: () => ClassicTypeChecker
 }

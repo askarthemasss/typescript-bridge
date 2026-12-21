@@ -1,6 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import type { RawCompilerOptions } from 'typescript-7.1/sync'
+import type {
+  Checker as Checker71,
+  IndexInfo as IndexInfo71,
+  RawCompilerOptions,
+  Signature as Signature71,
+  Symbol as Symbol71,
+  Type as Type71,
+  TypePredicate as TypePredicate71,
+} from 'typescript-7.1/sync'
 import {
   DiagnosticCategory,
   JsxEmit,
@@ -11,6 +19,14 @@ import {
   ScriptTarget,
 } from 'typescript-7.1/sync'
 import { expect, expectTypeOf, it } from 'vitest'
+import type {
+  Checker,
+  Symbol as CheckerSymbol,
+  IndexInfo,
+  Signature,
+  Type,
+  TypePredicate,
+} from '../src/checker'
 import type { CompilerOptions } from '../src/compilerOptions'
 import { toConfigJson } from '../src/configJson'
 import { latestDefaults } from '../src/latestDefaults'
@@ -21,6 +37,18 @@ import * as bridge from '../src/sync'
 
 it('accepts the same compiler option names as TypeScript 7.1', () => {
   expectTypeOf<keyof CompilerOptions>().toEqualTypeOf<keyof RawCompilerOptions>()
+})
+
+// The native backend hands out 7.1's own checker objects as the bridge's types. Their node
+// types come from the bridge's copy of the AST, which TypeScript does not treat as 7.1's
+// own, so the check is that every member the bridge declares exists in 7.1.
+it('declares only members that TypeScript 7.1 checker objects have', () => {
+  expectTypeOf<Exclude<keyof Checker, keyof Checker71>>().toEqualTypeOf<never>()
+  expectTypeOf<Exclude<keyof CheckerSymbol, keyof Symbol71>>().toEqualTypeOf<never>()
+  expectTypeOf<Exclude<keyof Type, keyof Type71>>().toEqualTypeOf<never>()
+  expectTypeOf<Exclude<keyof Signature, keyof Signature71>>().toEqualTypeOf<never>()
+  expectTypeOf<Exclude<keyof IndexInfo, keyof IndexInfo71>>().toEqualTypeOf<never>()
+  expectTypeOf<Exclude<keyof TypePredicate, keyof TypePredicate71>>().toEqualTypeOf<never>()
 })
 
 it('uses the defaults that the TypeScript 7.1 tsconfig schema declares', () => {

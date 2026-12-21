@@ -1,4 +1,5 @@
 import type { BackendKind } from './backend/loadBackend'
+import { type CheckerMethod, checkerMethods } from './checker'
 import { unreachable } from './unreachable'
 
 /**
@@ -9,7 +10,7 @@ import { unreachable } from './unreachable'
  */
 export type Capability = 'native' | 'emulated' | 'unavailable'
 
-export const features = [
+const programFeatures = [
   'createProgram',
   'parseConfigFile',
   'syntacticDiagnostics',
@@ -20,9 +21,21 @@ export const features = [
   'globalDiagnostics',
   'configFileParsingDiagnostics',
 ] as const
-export type Feature = (typeof features)[number]
+type ProgramFeature = (typeof programFeatures)[number]
 
-const classicCapability = (feature: Feature): Capability => {
+/** A checker method, as `checker.<method>`. Which ones a backend has depends on the installed version. */
+export type CheckerFeature = `checker.${CheckerMethod}`
+export type Feature = ProgramFeature | CheckerFeature
+
+export const features: readonly Feature[] = [
+  ...programFeatures,
+  ...checkerMethods.map((method): CheckerFeature => `checker.${method}`),
+]
+
+export const checkerMethodOf = (feature: Feature) =>
+  feature.startsWith('checker.') ? (feature.slice('checker.'.length) as CheckerMethod) : undefined
+
+const classicCapability = (feature: ProgramFeature): Capability => {
   switch (feature) {
     case 'createProgram':
     case 'parseConfigFile':
@@ -41,7 +54,7 @@ const classicCapability = (feature: Feature): Capability => {
   }
 }
 
-const unstableCapability = (feature: Feature): Capability => {
+const unstableCapability = (feature: ProgramFeature): Capability => {
   switch (feature) {
     // Built through an in-memory tsconfig, because the 7.0 API only opens config files.
     case 'createProgram':
@@ -62,7 +75,7 @@ const unstableCapability = (feature: Feature): Capability => {
   }
 }
 
-export const capabilityOf = (kind: BackendKind, feature: Feature): Capability => {
+export const capabilityOf = (kind: BackendKind, feature: ProgramFeature): Capability => {
   switch (kind) {
     case 'classic':
       return classicCapability(feature)
