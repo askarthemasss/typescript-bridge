@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module'
+import satisfies from 'semver/functions/satisfies.js'
 import { createClassicBackend } from './classicBackend'
 import type { ClassicTypeScript } from './classicTypeScript'
 import { createNativeBackend, type NativeTypeScript } from './nativeBackend'
@@ -29,13 +30,12 @@ export class UnsupportedTypeScriptError extends Error {
   }
 }
 
+// The `-0` lower bounds admit prereleases (betas, RCs, nightlies) of each line.
 export const backendKindOf = (version: string): BackendKind | undefined => {
-  const [major = Number.NaN, minor = Number.NaN] = version
-    .split('.')
-    .map((part) => Number.parseInt(part, 10))
-  if (major < 4 || (major === 4 && minor < 9) || major >= 8 || Number.isNaN(minor)) return undefined
-  if (major < 7) return 'classic'
-  return minor === 0 ? 'unstable' : 'native'
+  if (satisfies(version, '>=4.9.0-0 <7.0.0-0')) return 'classic'
+  if (satisfies(version, '>=7.0.0-0 <7.1.0-0')) return 'unstable'
+  if (satisfies(version, '>=7.1.0-0 <8.0.0-0')) return 'native'
+  return undefined
 }
 
 const requireFromBridge = createRequire(import.meta.url)

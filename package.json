@@ -17,12 +17,19 @@
     "type": "git",
     "url": "git+https://github.com/betterlib/typescript-bridge.git"
   },
-  "license": "MIT",
+  "license": "Apache-2.0",
   "author": "otoneko.",
   "type": "module",
   "main": "dist/sync.cjs",
   "module": "dist/sync.mjs",
   "types": "dist/sync.d.mts",
+  "typesVersions": {
+    "*": {
+      "sync": [
+        "./dist/sync.d.cts"
+      ]
+    }
+  },
   "exports": {
     ".": {
       "types": {
@@ -40,11 +47,17 @@
       "import": "./dist/sync.mjs",
       "require": "./dist/sync.cjs"
     },
+    "./schemas/tsconfig.schema.json": "./schemas/tsconfig.schema.json",
+    "./schemas/jsconfig.schema.json": "./schemas/jsconfig.schema.json",
+    "./schemas/contentmapper.schema.json": "./schemas/contentmapper.schema.json",
     "./package.json": "./package.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "schemas",
+    "NOTICE"
   ],
+  "sideEffects": false,
   "engines": {
     "node": ">=16.20.0"
   },
@@ -65,13 +78,17 @@
     "ci": "biome ci",
     "prepublishOnly": "npm run build",
     "release:version": "node scripts/release/next-version.js",
-    "test:release": "node --test scripts/release/next-version.test.js"
+    "test:release": "node --test scripts/release/next-version.test.js",
+    "sync:typescript-files": "node scripts/sync-typescript-files.js"
+  },
+  "dependencies": {
+    "semver": "^7.8.6"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
     "@types/node": "^22.20.8",
+    "@types/semver": "^7.8.0",
     "@vitest/coverage-v8": "^5.1.2",
-    "semver": "^7.8.6",
     "tsdown": "^0.23.11",
     "typescript": "^6.0.3",
     "typescript-4.9": "npm:typescript@~4.9.5",

@@ -45,7 +45,7 @@ const valueFallbacks: Record<string, Record<string, readonly string[]>> = {
   },
 }
 
-const fallbacksFor = (option: string, value: string) =>
+export const fallbacksFor = (option: string, value: string) =>
   option === 'target'
     ? targetOrder.slice(0, targetOrder.indexOf(value)).reverse()
     : (valueFallbacks[option]?.[value] ?? [])

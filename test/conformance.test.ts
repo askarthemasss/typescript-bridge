@@ -91,6 +91,15 @@ describe('approximations', () => {
     ])
   })
 
+  it('passes TypeScript 7.0 only the options and values it accepts', () => {
+    using api = openAPI('7.0')
+    using program = api.createProgram(['a.ts'], {})
+    const codes = program.getProgramDiagnostics().map(({ code }) => code)
+    // 5023: unknown compiler option, 6046: invalid option value.
+    expect(codes).not.toContain(5023)
+    expect(codes).not.toContain(6046)
+  })
+
   it('reports nothing on TypeScript 7.1, which takes the defaults natively', () => {
     using api = openAPI('7.1')
     using program = api.createProgram(['a.ts'], {})

@@ -10,7 +10,8 @@ import type {
 /**
  * Compiler options in the shape TypeScript 7.1 accepts from API callers.
  *
- * The option names are copied from `RawCompilerOptions` in `typescript@7.1.2`.
+ * The option names match `RawCompilerOptions` of TypeScript 7.1; test/typescript71.test.ts
+ * fails when the installed 7.1 release adds or removes one.
  * Enum-valued options take the 7.1 numbers from `./enums`; paths stay strings and
  * are resolved against the API's current directory.
  */
