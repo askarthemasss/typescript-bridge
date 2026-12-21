@@ -1,7 +1,7 @@
 {
   "name": "typescript-bridge",
   "version": "0.0.0",
-  "description": "Add 7.1 support without dropping anyone.",
+  "description": "Build on the newest TypeScript. Keep supporting every older one.",
   "keywords": [
     "typescript",
     "compiler-api",

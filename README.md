@@ -1,6 +1,6 @@
 # typescript-bridge
 
-> Add 7.1 support without dropping anyone.
+> Build on the newest TypeScript. Keep supporting every older one.
 
 [![npm](https://img.shields.io/npm/v/typescript-bridge)](https://www.npmjs.com/package/typescript-bridge)
 [![npm downloads](https://img.shields.io/npm/dm/typescript-bridge)](https://www.npmjs.com/package/typescript-bridge)
