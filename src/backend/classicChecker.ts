@@ -15,6 +15,7 @@ import {
 import type { Declaration, Node } from '../typescript71/dist/ast/ast.js'
 import { SymbolFlags } from '../typescript71/enums/symbolFlags.js'
 import { SymbolFormatFlags } from '../typescript71/enums/symbolFormatFlags.js'
+import { SyntaxKind } from '../typescript71/enums/syntaxKind.js'
 import { TypeFlags } from '../typescript71/enums/typeFlags.js'
 import { TypeFormatFlags } from '../typescript71/enums/typeFormatFlags.js'
 import { TypePredicateKind } from '../typescript71/enums/typePredicateKind.js'
@@ -281,8 +282,16 @@ export const createClassicChecker = (
 
   const wrapped: Checker = {
     getSymbolAtLocation: (node) => toOptionalSymbol(classic('getSymbolAtLocation')(fromNode(node))),
-    getTypeAtLocation: (node) =>
-      toType(classic('getTypeAtLocation')(fromNode(node)) as ClassicType),
+    getTypeAtLocation: (node) => {
+      const location = fromNode(node)
+      // Classic TypeScript assumes declaration nodes have a parent, which a source file lacks.
+      if (node.kind === SyntaxKind.SourceFile) {
+        const symbol = classic('getSymbolAtLocation')(location)
+        if (symbol !== undefined)
+          return toType(classic('getTypeOfSymbolAtLocation')(symbol, location) as ClassicType)
+      }
+      return toType(classic('getTypeAtLocation')(location) as ClassicType)
+    },
     getTypeOfSymbol: (symbol) =>
       toType(classic('getTypeOfSymbol')(fromSymbol(symbol)) as ClassicType),
     getTypeOfSymbolAtLocation: (symbol, location) =>

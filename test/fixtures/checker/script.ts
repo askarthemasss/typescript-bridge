@@ -1,0 +1,1 @@
+const scriptValue = 1
