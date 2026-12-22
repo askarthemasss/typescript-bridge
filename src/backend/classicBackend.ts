@@ -8,14 +8,7 @@ import { type ConfigJson, enumOptionNames } from '../configJson'
 import type { Diagnostic } from '../diagnostic'
 import { createDisposeGuard } from '../disposeGuard'
 import { disposeSymbol } from '../disposeSymbol'
-import {
-  JsxEmit,
-  ModuleDetectionKind,
-  ModuleKind,
-  ModuleResolutionKind,
-  NewLineKind,
-  ScriptTarget,
-} from '../enums'
+import { enumsByOption } from '../enumsByOption'
 import { guardChecker } from '../guardChecker'
 import { lazy } from '../lazy'
 import { locateDiagnostics } from '../locateDiagnostics'
@@ -41,15 +34,6 @@ const enumNameAliases: Record<string, string> = {
   LineFeed: 'LF',
 }
 
-const bridgeEnums = {
-  target: ScriptTarget,
-  module: ModuleKind,
-  moduleResolution: ModuleResolutionKind,
-  jsx: JsxEmit,
-  newLine: NewLineKind,
-  moduleDetection: ModuleDetectionKind,
-} as const
-
 const classicEnums = (ts: ClassicTypeScript) =>
   ({
     target: ts.ScriptTarget,
@@ -63,25 +47,44 @@ const classicEnums = (ts: ClassicTypeScript) =>
 const isEsModule = (module: unknown) =>
   ['es2015', 'es2020', 'es2022', 'esnext', 'preserve'].includes(String(module))
 
+// Option '{0}' can only be specified on command line.
+const commandLineOnlyOption = 6266
+
+// TypeScript rejects these with `node10` resolution (TS5098), unless they are off.
+const optionsNode10Rejects = [
+  'customConditions',
+  'resolvePackageJsonExports',
+  'resolvePackageJsonImports',
+]
+
 // Before 6.0, `bundler` resolution is rejected unless `module` is an ES module kind.
 // `node10` is the resolution 7.1's bundler behavior is closest to among the ones left.
-const fitBundlerToModule = (json: ConfigJson, defaultKeys: ReadonlySet<string>, major: number) =>
-  major >= 6 ||
-  json.moduleResolution !== 'bundler' ||
-  json.module === undefined ||
-  isEsModule(json.module)
-    ? { json, approximations: [] }
-    : {
-        json: { ...json, moduleResolution: 'node10' },
-        approximations: [
-          {
-            option: 'moduleResolution',
-            source: defaultKeys.has('moduleResolution') ? 'default' : 'explicit',
-            requested: 'bundler',
-            applied: 'node10',
-          } satisfies Approximation,
-        ],
-      }
+const fitBundlerToModule = (json: ConfigJson, defaultKeys: ReadonlySet<string>, major: number) => {
+  if (
+    major >= 6 ||
+    json.moduleResolution !== 'bundler' ||
+    json.module === undefined ||
+    isEsModule(json.module)
+  ) {
+    return { json, approximations: [] }
+  }
+  const rejected = optionsNode10Rejects.filter((option) => json[option])
+  const replacements: ConfigJson = {
+    moduleResolution: 'node10',
+    ...Object.fromEntries(rejected.map((option) => [option, undefined])),
+  }
+  return {
+    json: withoutUndefined({ ...json, ...replacements }),
+    approximations: Object.entries(replacements).map(
+      ([option, applied]): Approximation => ({
+        option,
+        source: defaultKeys.has(option) ? 'default' : 'explicit',
+        requested: json[option],
+        applied,
+      }),
+    ),
+  }
+}
 
 /** The classic backend: TypeScript 4.9 to 6.x, driven through the `ts` namespace in process. */
 export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: string) => {
@@ -89,8 +92,14 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
   const declarations = new Map(
     ts.optionDeclarations.map((declaration) => [declaration.name, declaration]),
   )
+  // Not every version that declares an option as command-line only, such as `locale`, rejects
+  // it elsewhere, so the version is asked. It checks this before the type of the value.
+  const isRejectedOutsideCommandLine = (option: string) =>
+    ts
+      .convertCompilerOptionsFromJson({ [option]: true }, currentDirectory)
+      .errors.some(({ code }) => code === commandLineOnlyOption)
   const support: OptionSupport = {
-    has: (option) => declarations.has(option),
+    has: (option) => declarations.has(option) && !isRejectedOutsideCommandLine(option),
     values: (option) => {
       const declaration = declarations.get(option)
       const type = declaration?.element?.type ?? declaration?.type
@@ -109,7 +118,7 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
   )
 
   const fromClassicEnum = (option: (typeof enumOptionNames)[number], value: unknown) => {
-    const bridgeEnum: Readonly<Record<string, number | string>> = bridgeEnums[option]
+    const bridgeEnum: Readonly<Record<string, number | string>> = enumsByOption[option]
     const classicEnum = enums[option]
     const name = Object.keys(classicEnum).find(
       (candidate) =>
@@ -138,11 +147,16 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
             ],
       ),
     )
-    // Classic TypeScript resolves relative `paths` against `baseUrl` or, without one, against
-    // `pathsBasePath`, which has no 7.1 counterpart. Absolute mappings need neither.
+    // Without a `baseUrl`, classic TypeScript resolves `paths` against `pathsBasePath`, which
+    // has no 7.1 counterpart. Absolute mappings resolve the same way without it.
     if (paths !== undefined) {
-      const base = [rest.baseUrl, pathsBasePath].find((path) => typeof path === 'string')
-      converted.paths = absolutizePaths(paths as Record<string, string[]>, base ?? currentDirectory)
+      converted.paths =
+        rest.baseUrl === undefined
+          ? absolutizePaths(
+              paths as Record<string, string[]>,
+              typeof pathsBasePath === 'string' ? pathsBasePath : currentDirectory,
+            )
+          : paths
     }
     return converted as CompilerOptions
   }
