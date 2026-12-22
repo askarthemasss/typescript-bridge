@@ -137,13 +137,11 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
             ],
       ),
     )
-    // Classic TypeScript resolves relative `paths` against `pathsBasePath`, which has no
-    // 7.1 counterpart. Absolute mappings resolve the same way without it.
+    // Classic TypeScript resolves relative `paths` against `baseUrl` or, without one, against
+    // `pathsBasePath`, which has no 7.1 counterpart. Absolute mappings need neither.
     if (paths !== undefined) {
-      converted.paths = absolutizePaths(
-        paths as Record<string, string[]>,
-        typeof pathsBasePath === 'string' ? pathsBasePath : currentDirectory,
-      )
+      const base = [rest.baseUrl, pathsBasePath].find((path) => typeof path === 'string')
+      converted.paths = absolutizePaths(paths as Record<string, string[]>, base ?? currentDirectory)
     }
     return converted as CompilerOptions
   }
