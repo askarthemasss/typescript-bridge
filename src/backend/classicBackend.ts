@@ -4,6 +4,7 @@ import type { Approximation } from '../approximation'
 import { createClassicAst } from '../ast/classicAst'
 import type { CheckerMethod, Project } from '../checker'
 import type { CompilerOptions } from '../compilerOptions'
+import { configFileFields } from '../configFileFields'
 import { type ConfigJson, enumOptionNames } from '../configJson'
 import type { Diagnostic } from '../diagnostic'
 import { createDisposeGuard } from '../disposeGuard'
@@ -15,6 +16,7 @@ import { locateDiagnostics } from '../locateDiagnostics'
 import { type DefaultsMode, markFromConfigFile, prepareConfigJson } from '../prepareConfigJson'
 import type { DocumentIdentifier, ParsedCommandLine, Program } from '../program'
 import { toFileName } from '../toFileName'
+import { withoutUndefined } from '../withoutUndefined'
 import { classicCheckerCapability, createClassicChecker } from './classicChecker'
 import type {
   ClassicCompilerOptions,
@@ -24,9 +26,6 @@ import type {
   ClassicSourceFile,
   ClassicTypeScript,
 } from './classicTypeScript'
-
-const withoutUndefined = <T extends object>(value: T) =>
-  Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined)) as T
 
 const enumNameAliases: Record<string, string> = {
   NodeJs: 'Node10',
@@ -340,7 +339,7 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
       options: markFromConfigFile(fromClassicOptions(parsed.options)),
       errors: fromClassicDiagnostics(parsed.errors),
       raw: parsed.raw,
-      compileOnSave: parsed.compileOnSave,
+      ...configFileFields(parsed.raw, configFileName),
     })
   }
 

@@ -34,7 +34,12 @@ export {
   ScriptTarget,
 } from './enums'
 export type { DefaultsMode } from './prepareConfigJson'
-export type { DocumentIdentifier, ParsedCommandLine } from './program'
+export type {
+  DocumentIdentifier,
+  ParsedCommandLine,
+  ProjectReference,
+  TypeAcquisition,
+} from './program'
 export { CheckFlags } from './typescript71/enums/checkFlags.js'
 export { ElementFlags } from './typescript71/enums/elementFlags.js'
 export { IndexKind } from './typescript71/enums/indexKind.js'
