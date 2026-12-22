@@ -4,9 +4,12 @@ import { type Capability, capabilityOf, checkerMethodOf, type Feature } from './
 import type { CompilerOptions } from './compilerOptions'
 import { createDisposeGuard } from './disposeGuard'
 import { disposeSymbol } from './disposeSymbol'
+import { findConfigFile } from './findConfigFile'
 import type { FormatCodeSettings } from './formatCodeSettings'
+import { parseConfigWithReferences } from './parseConfigWithReferences'
 import type { DefaultsMode } from './prepareConfigJson'
 import type {
+  ConfiguredProject,
   DocumentIdentifier,
   JsonConfigFileLocation,
   ParsedCommandLine,
@@ -44,6 +47,24 @@ export type Bridge = {
   capability: (feature: Feature) => Capability
   /** The options the backend could not take as given when `program` was created. */
   approximationsOf: (program: Program) => readonly Approximation[]
+  /**
+   * Finds the nearest tsconfig for a file or directory, in its directory or one above it.
+   * Another `configName` such as `jsconfig.json` can be looked for instead.
+   */
+  findConfigFile: (path: DocumentIdentifier, configName?: string) => string | undefined
+  /**
+   * Parses a tsconfig and every project it references, directly or not. Each project comes after
+   * the ones it references, as `tsc --build` orders them, so the given one is last.
+   *
+   * A reference to a missing file, and a circular one without `circular: true`, is an error of
+   * the project that has it.
+   *
+   * @example
+   * for (const { fileNames, options } of api.bridge.parseConfigFileWithReferences('tsconfig.json')) {
+   *   using program = api.createProgram(fileNames, options)
+   * }
+   */
+  parseConfigFileWithReferences: (file: DocumentIdentifier) => readonly ConfiguredProject[]
 }
 
 /**
@@ -80,6 +101,16 @@ export class API {
           : this.backend.checkerCapability(method)
       },
       approximationsOf: (program) => this.approximations.get(program) ?? [],
+      findConfigFile: (path, configName = 'tsconfig.json') =>
+        findConfigFile(toFileName(path, this.currentDirectory), configName),
+      parseConfigFileWithReferences: (file) => {
+        this.guard.ensureAlive()
+        return parseConfigWithReferences(
+          toFileName(file, this.currentDirectory),
+          this.backend.parseConfigFile,
+          this.backend.getCanonicalFileName,
+        )
+      },
     }
   }
 

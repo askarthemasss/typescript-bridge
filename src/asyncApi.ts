@@ -131,7 +131,8 @@ export class API {
 
   constructor(options: APIOptions = {}) {
     this.api = new SyncAPI(options)
-    const { backend, capability, approximationsOf } = this.api.bridge
+    const { backend, capability, approximationsOf, findConfigFile, parseConfigFileWithReferences } =
+      this.api.bridge
     this.bridge = {
       backend,
       capability,
@@ -139,6 +140,8 @@ export class API {
         const syncProgram = this.programs.get(program)
         return syncProgram === undefined ? [] : approximationsOf(syncProgram)
       },
+      findConfigFile: async (path, configName) => findConfigFile(path, configName),
+      parseConfigFileWithReferences: async (file) => parseConfigFileWithReferences(file),
     }
   }
 
@@ -216,6 +219,14 @@ export class API {
 }
 
 /** What typescript-bridge adds next to the TypeScript 7.1 API surface, for the asynchronous API. */
-export type AsyncBridge = Omit<Bridge, 'approximationsOf'> & {
+export type AsyncBridge = Pick<Bridge, 'backend' | 'capability'> & {
   approximationsOf: (program: AsyncProgram) => ReturnType<Bridge['approximationsOf']>
+  /** Finds the nearest tsconfig for a file or directory, as the synchronous method does. */
+  findConfigFile: (
+    ...args: Parameters<Bridge['findConfigFile']>
+  ) => Promise<ReturnType<Bridge['findConfigFile']>>
+  /** Parses a tsconfig and the projects it references, as the synchronous method does. */
+  parseConfigFileWithReferences: (
+    ...args: Parameters<Bridge['parseConfigFileWithReferences']>
+  ) => Promise<ReturnType<Bridge['parseConfigFileWithReferences']>>
 }

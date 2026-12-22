@@ -36,6 +36,7 @@ export {
 export type { FormatCodeSettings } from './formatCodeSettings'
 export type { DefaultsMode } from './prepareConfigJson'
 export type {
+  ConfiguredProject,
   DocumentIdentifier,
   JsonConfigFileLocation,
   ParsedCommandLine,

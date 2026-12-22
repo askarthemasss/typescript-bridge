@@ -1,11 +1,7 @@
 import { dirname, resolve } from 'node:path'
+import { ancestorDirectories } from './ancestorDirectories'
 import type { CompilerOptions } from './compilerOptions'
 import { toFileName } from './toFileName'
-
-const ancestorsOf = (directory: string): readonly string[] => {
-  const parent = dirname(directory)
-  return parent === directory ? [directory] : [directory, ...ancestorsOf(parent)]
-}
 
 /** Where TypeScript looks for `types`, whether or not the directories exist. */
 export const effectiveTypeRoots = (
@@ -18,7 +14,7 @@ export const effectiveTypeRoots = (
     configFilePath === undefined
       ? currentDirectory
       : dirname(resolve(currentDirectory, configFilePath))
-  return ancestorsOf(start).map((directory) =>
+  return ancestorDirectories(start).map((directory) =>
     toFileName(resolve(directory, 'node_modules/@types'), currentDirectory),
   )
 }
