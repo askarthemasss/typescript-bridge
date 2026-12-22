@@ -1,6 +1,6 @@
 import childProcess, { type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
-import { syncBuiltinESMExports } from 'node:module'
+import { createRequire, syncBuiltinESMExports } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { features } from '../src/capability'
@@ -138,8 +138,18 @@ describe('installations', () => {
   })
 
   it('refuses a version outside the supported range', () => {
-    expect(() => new API({ cwd: fixture, typescript: 'tsdown' })).toThrow(
-      UnsupportedTypeScriptError,
+    const { version } = createRequire(import.meta.url)('tsdown/package.json') as {
+      version: string
+    }
+    const openUnsupported = () => new API({ cwd: fixture, typescript: 'tsdown' })
+    expect(openUnsupported).toThrow(UnsupportedTypeScriptError)
+    expect(openUnsupported).toThrow(
+      expect.objectContaining({
+        name: 'UnsupportedTypeScriptError',
+        message: `typescript-bridge supports TypeScript >=4.9 <8, but 'tsdown' is ${version}.`,
+        version,
+        specifier: 'tsdown',
+      }),
     )
   })
 })
