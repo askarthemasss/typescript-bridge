@@ -29,6 +29,7 @@ export {
   NewLineKind,
   ScriptTarget,
 } from './enums'
+export type { FormatCodeSettings } from './formatCodeSettings'
 export type { DefaultsMode } from './prepareConfigJson'
 export type {
   DocumentIdentifier,

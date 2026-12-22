@@ -17,6 +17,10 @@ const programFeatures = [
   'parseConfigFileTextToJson',
   'parseJsonConfigFileContent',
   'parseCommandLine',
+  'getCanonicalFileName',
+  'getEffectiveTypeRoots',
+  'getTsBuildInfoEmitOutputFilePath',
+  'getDefaultFormatCodeSettings',
   'syntacticDiagnostics',
   'semanticDiagnostics',
   'suggestionDiagnostics',
@@ -56,6 +60,11 @@ const classicCapability = (feature: ProgramFeature): Capability => {
       return 'native'
     // Built from the compiler options diagnostics, which is what 7.1 reports there too.
     case 'programDiagnostics':
+    // Classic TypeScript has them, but leaves relative paths and differs in some cases.
+    case 'getCanonicalFileName':
+    case 'getEffectiveTypeRoots':
+    case 'getTsBuildInfoEmitOutputFilePath':
+    case 'getDefaultFormatCodeSettings':
       return 'emulated'
     default:
       return unreachable(feature)
@@ -75,6 +84,11 @@ const unstableCapability = (feature: ProgramFeature): Capability => {
     case 'readConfigFile':
     case 'parseConfigFileTextToJson':
     case 'parseJsonConfigFileContent':
+    // Its API has none of them, but they only depend on their arguments.
+    case 'getCanonicalFileName':
+    case 'getEffectiveTypeRoots':
+    case 'getTsBuildInfoEmitOutputFilePath':
+    case 'getDefaultFormatCodeSettings':
       return 'emulated'
     case 'parseCommandLine':
       return 'unavailable'

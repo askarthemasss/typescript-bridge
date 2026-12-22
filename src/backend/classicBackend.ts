@@ -7,6 +7,7 @@ import type { CheckerMethod, Project } from '../checker'
 import type { CompilerOptions } from '../compilerOptions'
 import { configFileFields } from '../configFileFields'
 import { type ConfigJson, enumOptionNames } from '../configJson'
+import { createApiHelpers } from '../createApiHelpers'
 import type { Diagnostic } from '../diagnostic'
 import { createDisposeGuard } from '../disposeGuard'
 import { disposeSymbol } from '../disposeSymbol'
@@ -422,6 +423,7 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
 
   return {
     createProgram,
+    ...createApiHelpers(currentDirectory, () => ts.sys.useCaseSensitiveFileNames),
     parseConfigFile,
     readConfigFile: (file: DocumentIdentifier) =>
       toReadConfigFileResponse(
