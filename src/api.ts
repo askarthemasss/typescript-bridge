@@ -53,31 +53,31 @@ export type Bridge = {
  */
 export class API {
   readonly bridge: Bridge
-  readonly #backend: ReturnType<typeof loadBackend>
-  readonly #currentDirectory: string
-  readonly #options: APIOptions
-  readonly #guard = createDisposeGuard('API')
-  readonly #approximations = new WeakMap<Program, readonly Approximation[]>()
+  private readonly backend: ReturnType<typeof loadBackend>
+  private readonly currentDirectory: string
+  private readonly options: APIOptions
+  private readonly guard = createDisposeGuard('API')
+  private readonly approximations = new WeakMap<Program, readonly Approximation[]>()
 
   constructor(options: APIOptions = {}) {
-    this.#options = options
-    this.#currentDirectory = toFileName('.', options.cwd ?? process.cwd())
-    this.#backend = loadBackend(options.typescript ?? 'typescript', this.#currentDirectory)
-    const backend = this.#backend.info
+    this.options = options
+    this.currentDirectory = toFileName('.', options.cwd ?? process.cwd())
+    this.backend = loadBackend(options.typescript ?? 'typescript', this.currentDirectory)
+    const backend = this.backend.info
     this.bridge = {
       backend,
       capability: (feature) => {
         const method = checkerMethodOf(feature)
         return method === undefined
           ? capabilityOf(backend.kind, feature as Exclude<Feature, `checker.${string}`>)
-          : this.#backend.checkerCapability(method)
+          : this.backend.checkerCapability(method)
       },
-      approximationsOf: (program) => this.#approximations.get(program) ?? [],
+      approximationsOf: (program) => this.approximations.get(program) ?? [],
     }
   }
 
   getCurrentDirectory() {
-    return this.#currentDirectory
+    return this.currentDirectory
   }
 
   /**
@@ -93,25 +93,25 @@ export class API {
     rootFiles: readonly DocumentIdentifier[],
     compilerOptions: CompilerOptions,
   ): Program {
-    this.#guard.ensureAlive()
-    const { program, approximations } = this.#backend.createProgram(
+    this.guard.ensureAlive()
+    const { program, approximations } = this.backend.createProgram(
       rootFiles,
       compilerOptions,
-      this.#options.defaults,
+      this.options.defaults,
     )
     const explicit = approximations.filter(({ source }) => source === 'explicit')
-    if (this.#options.approximation === 'error' && explicit.length > 0) {
+    if (this.options.approximation === 'error' && explicit.length > 0) {
       program.dispose()
       throw new ApproximationError(explicit, this.bridge.backend.version)
     }
-    this.#approximations.set(program, approximations)
+    this.approximations.set(program, approximations)
     return program
   }
 
   /** Reads and parses a tsconfig file with the installed TypeScript's own rules. */
   parseConfigFile(file: DocumentIdentifier): ParsedCommandLine {
-    this.#guard.ensureAlive()
-    return this.#backend.parseConfigFile(file)
+    this.guard.ensureAlive()
+    return this.backend.parseConfigFile(file)
   }
 
   /**
@@ -119,7 +119,7 @@ export class API {
    * backend. For TypeScript 7 this stops the compiler process.
    */
   close() {
-    if (this.#guard.markDisposed()) this.#backend.close()
+    if (this.guard.markDisposed()) this.backend.close()
   }
 
   [disposeSymbol]() {

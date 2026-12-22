@@ -113,24 +113,24 @@ const toAsyncProgram = (program: Program): AsyncProgram => {
  */
 export class API {
   readonly bridge: AsyncBridge
-  readonly #api: SyncAPI
-  readonly #programs = new WeakMap<AsyncProgram, Program>()
+  private readonly api: SyncAPI
+  private readonly programs = new WeakMap<AsyncProgram, Program>()
 
   constructor(options: APIOptions = {}) {
-    this.#api = new SyncAPI(options)
-    const { backend, capability, approximationsOf } = this.#api.bridge
+    this.api = new SyncAPI(options)
+    const { backend, capability, approximationsOf } = this.api.bridge
     this.bridge = {
       backend,
       capability,
       approximationsOf: (program) => {
-        const syncProgram = this.#programs.get(program)
+        const syncProgram = this.programs.get(program)
         return syncProgram === undefined ? [] : approximationsOf(syncProgram)
       },
     }
   }
 
   getCurrentDirectory() {
-    return this.#api.getCurrentDirectory()
+    return this.api.getCurrentDirectory()
   }
 
   /** Creates a program as the synchronous `API.createProgram` does. */
@@ -138,22 +138,22 @@ export class API {
     rootFiles: readonly DocumentIdentifier[],
     compilerOptions: CompilerOptions,
   ): Promise<AsyncProgram> {
-    const program = this.#api.createProgram(rootFiles, compilerOptions)
+    const program = this.api.createProgram(rootFiles, compilerOptions)
     const asyncProgram = toAsyncProgram(program)
-    this.#programs.set(asyncProgram, program)
+    this.programs.set(asyncProgram, program)
     return asyncProgram
   }
 
   async parseConfigFile(file: DocumentIdentifier): Promise<ParsedCommandLine> {
-    return this.#api.parseConfigFile(file)
+    return this.api.parseConfigFile(file)
   }
 
   async close() {
-    this.#api.close()
+    this.api.close()
   }
 
   async [asyncDisposeSymbol]() {
-    this.#api.close()
+    this.api.close()
   }
 }
 
