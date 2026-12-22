@@ -27,6 +27,8 @@ import {
 
 type FileDiagnostics = (file?: string) => readonly Diagnostic[]
 
+type FileChanges = { changed: string[] } | { invalidateAll: true }
+
 /** The members of `typescript/unstable/sync` (TypeScript 7.0) that the unstable backend uses. */
 export type UnstableTypeScript = UnstableCheckerModule & {
   API: new (options: {
@@ -40,7 +42,11 @@ export type UnstableTypeScript = UnstableCheckerModule & {
       fileNames: string[]
       options: CompilerOptions & { pathsBasePath?: string }
     }
-    updateSnapshot: (params: { openProjects: string[] }) => {
+    updateSnapshot: (params: {
+      openProjects?: string[]
+      closeProjects?: string[]
+      fileChanges?: FileChanges
+    }) => {
       getProjects: () => readonly {
         configFileName: string
         compilerOptions: CompilerOptions
@@ -87,21 +93,38 @@ export const createUnstableBackend = (
 ) => {
   const ast = createUnstableAst(astModule)
   const virtualConfigs = new Map<string, string>()
+  // Every JSON file the compiler asked for, which includes the tsconfigs others extend.
+  const jsonFilesRead = new Set<string>()
+  const recordJsonFile = (fileName: string) => {
+    if (fileName.endsWith('.json') && !virtualConfigs.has(fileName)) jsonFilesRead.add(fileName)
+  }
   const api = new ts.API({
     cwd: currentDirectory,
     fs: {
-      readFile: (fileName) => virtualConfigs.get(fileName),
-      fileExists: (fileName) => (virtualConfigs.has(fileName) ? true : undefined),
+      readFile: (fileName) => {
+        recordJsonFile(fileName)
+        return virtualConfigs.get(fileName)
+      },
+      fileExists: (fileName) => {
+        recordJsonFile(fileName)
+        return virtualConfigs.has(fileName) ? true : undefined
+      },
     },
   })
   // Unpredictable, so a generated config never shadows a real file of the same name.
   const nextConfigName = () =>
     `${toFileName('.', currentDirectory)}/__typescript_bridge_${randomUUID()}__.tsconfig.json`
 
-  /** Opens tsconfig files as projects, in order, with the snapshot that keeps them alive. */
-  const openProjects = (configNames: readonly string[]) => {
-    const snapshot = api.updateSnapshot({ openProjects: [...configNames] })
+  /**
+   * Opens tsconfig files as projects, in order, with the snapshot that keeps them alive.
+   * 7.0 reuses the file contents of earlier snapshots, except for what `fileChanges` names.
+   */
+  const openProjects = (configNames: readonly string[], fileChanges: FileChanges) => {
+    const snapshot = api.updateSnapshot({ openProjects: [...configNames], fileChanges })
     try {
+      // An open project is carried into every later snapshot until it is closed. This snapshot
+      // keeps its own projects either way, so disposing it later is all that is left to do.
+      api.updateSnapshot({ closeProjects: [...configNames] }).dispose()
       const projects = snapshot.getProjects()
       return {
         snapshot,
@@ -118,7 +141,10 @@ export const createUnstableBackend = (
   }
 
   const configParsingDiagnosticsOf = (configNames: readonly string[]) => {
-    const { snapshot, projects } = openProjects(configNames)
+    // `invalidateAll` leaves out tsconfigs and the files they extend, so they are named.
+    const { snapshot, projects } = openProjects(configNames, {
+      changed: [...configNames, ...jsonFilesRead],
+    })
     try {
       return projects.map(({ program }) => program.getConfigFileParsingDiagnostics())
     } finally {
@@ -173,7 +199,7 @@ export const createUnstableBackend = (
       projects: [project],
     } = (() => {
       try {
-        return openProjects([configName])
+        return openProjects([configName], { invalidateAll: true })
       } catch (error) {
         virtualConfigs.delete(configName)
         throw error
