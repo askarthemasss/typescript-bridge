@@ -60,7 +60,20 @@ export type TypeAcquisition = {
   disableFilenameBasedTypeAcquisition?: boolean | undefined
 }
 
-/** The result of `parseConfigFile`, with the fields of TypeScript 7.1's `ParsedCommandLine`. */
+/** The result of `readConfigFile` and `parseConfigFileTextToJson`. */
+export type ReadConfigFileResponse = {
+  /** The JSON as written, without what it extends. An empty object if nothing could be read. */
+  config: unknown
+  /** The first problem with reading the file or with its syntax. */
+  error?: Diagnostic | undefined
+}
+
+/** Where the JSON passed to `parseJsonConfigFileContent` belongs, which its relative paths start from. */
+export type JsonConfigFileLocation =
+  | { configDirectory: string; configFileName?: never }
+  | { configFileName: DocumentIdentifier; configDirectory?: never }
+
+/** The result of `parseConfigFile` and its relatives, with the fields of TypeScript 7.1's `ParsedCommandLine`. */
 export type ParsedCommandLine = {
   fileNames: readonly string[]
   /**
@@ -72,7 +85,7 @@ export type ParsedCommandLine = {
   errors: readonly Diagnostic[]
   /**
    * The JSON of the tsconfig, with the `files`, `include`, `exclude` and `compileOnSave`
-   * it inherits through `extends`.
+   * it inherits through `extends`. For `parseCommandLine`, only TypeScript 7.1 gives a value.
    */
   raw?: unknown
   compileOnSave?: boolean | undefined

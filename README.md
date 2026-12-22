@@ -49,6 +49,18 @@ Pass `typescript: '<module specifier>'` to drive another installation, such as a
 
 Options read from a tsconfig keep the installed TypeScript's own defaults, so results match its `tsc`. Options you pass to `createProgram` directly get the TypeScript 7.1 defaults (`strict`, `target: es2026`, a `module` that follows the target, `moduleResolution: bundler`, and so on). Options you set are never overwritten. Use `defaults: 'native'` or `defaults: 'latest'` to choose for every program.
 
+### Reading and changing configs
+
+`readConfigFile` and `parseConfigFileTextToJson` return the JSON of a tsconfig as written, and `parseJsonConfigFileContent` interprets such JSON, so a config can be changed before it is used. `parseCommandLine` does the same with `tsc` arguments. TypeScript 7.0 has no counterpart to it, so there it throws an `UnavailableError`.
+
+```ts
+const { config } = api.readConfigFile('tsconfig.json')
+const { fileNames, options } = api.parseJsonConfigFileContent(
+  { ...config, include: ['src'] },
+  { configFileName: 'tsconfig.json' },
+)
+```
+
 ### Approximations
 
 When an older TypeScript cannot take an option, the bridge uses the closest value it has and records it. Entries of `lib` are replaced one by one, and left out when nothing comes close. Nothing is approximated silently. Options the installed TypeScript does not know are dropped and recorded with `applied: undefined`. Options that TypeScript 7 removed, such as `baseUrl` or `esModuleInterop: false`, are recorded the same way but still passed on, so TypeScript reports its own error for them.

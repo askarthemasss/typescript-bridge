@@ -11,7 +11,12 @@ export type ClassicTypeScript = ClassicAstTypeScript &
   ClassicCheckerTypeScript & {
     version: string
     sys: ClassicSystem
-    optionDeclarations: readonly { name: string; type: unknown; element?: { type: unknown } }[]
+    optionDeclarations: readonly {
+      name: string
+      type: unknown
+      isFilePath?: boolean
+      element?: { type: unknown; isFilePath?: boolean }
+    }[]
     ScriptTarget: Record<string, string | number>
     ModuleKind: Record<string, string | number>
     ModuleResolutionKind: Record<string, string | number>
@@ -27,6 +32,23 @@ export type ClassicTypeScript = ClassicAstTypeScript &
       optionsToExtend: ClassicCompilerOptions | undefined,
       host: ClassicParseConfigFileHost,
     ) => ClassicParsedCommandLine | undefined
+    readConfigFile: (
+      fileName: string,
+      readFile: ClassicSystem['readFile'],
+    ) => ClassicReadConfigFileResult
+    parseConfigFileTextToJson: (fileName: string, jsonText: string) => ClassicReadConfigFileResult
+    parseJsonText: (fileName: string, sourceText: string) => ClassicSourceFile
+    parseJsonSourceFileConfigFileContent: (
+      sourceFile: ClassicSourceFile,
+      host: ClassicSystem,
+      basePath: string,
+      existingOptions: ClassicCompilerOptions | undefined,
+      configFileName: string | undefined,
+    ) => ClassicParsedCommandLine
+    parseCommandLine: (
+      commandLine: readonly string[],
+      readFile: ClassicSystem['readFile'],
+    ) => ClassicParsedCommandLine
     createCompilerHost: (options: ClassicCompilerOptions) => ClassicCompilerHost
     createProgram: (options: {
       rootNames: readonly string[]
@@ -62,6 +84,8 @@ export type ClassicParsedCommandLine = {
   compileOnSave?: boolean
   projectReferences?: readonly unknown[]
 }
+
+export type ClassicReadConfigFileResult = { config?: unknown; error?: ClassicDiagnostic }
 
 export type ClassicSourceFile = ForeignNode & { fileName: string; text: string }
 

@@ -4,7 +4,7 @@ import { absolutizePaths } from '../absolutizePaths'
 import { adaptConfigJson } from '../adaptConfigJson'
 import type { ForeignNode } from '../ast/createForeignAst'
 import { createUnstableAst, type UnstableAstModule } from '../ast/unstableAst'
-import type { CheckerMethod, Project } from '../checker'
+import { type CheckerMethod, type Project, UnavailableError } from '../checker'
 import type { CompilerOptions } from '../compilerOptions'
 import { configFileFields } from '../configFileFields'
 import type { Diagnostic } from '../diagnostic'
@@ -15,8 +15,15 @@ import { guardChecker } from '../guardChecker'
 import { lazy } from '../lazy'
 import { locateDiagnostics } from '../locateDiagnostics'
 import { optionsNamedIn, removedOptionCodes } from '../optionsNamedIn'
+import { parseConfigText } from '../parseConfigText'
 import { type DefaultsMode, markFromConfigFile, prepareConfigJson } from '../prepareConfigJson'
-import type { DocumentIdentifier, ParsedCommandLine, Program } from '../program'
+import type {
+  DocumentIdentifier,
+  JsonConfigFileLocation,
+  ParsedCommandLine,
+  Program,
+  ReadConfigFileResponse,
+} from '../program'
 import { toFileName } from '../toFileName'
 import { unhonoredApproximations } from '../unhonoredApproximations'
 import { withoutUndefined } from '../withoutUndefined'
@@ -85,13 +92,28 @@ const virtualConfigArtifacts = [
   18003, // No inputs were found in config file.
 ]
 
-const circularityError = (chain: readonly string[]): Diagnostic => ({
+// The root value of a '{0}' file must be an object.
+const rootNotAnObject = 5092
+
+const configError = (code: number, text: string): Diagnostic => ({
   pos: -1,
   end: -1,
-  code: 18000,
+  code,
   category: DiagnosticCategory.Error,
-  text: `Circularity detected while resolving configuration: ${chain.join(' -> ')}`,
+  text,
 })
+const circularityError = (chain: readonly string[]) =>
+  configError(18000, `Circularity detected while resolving configuration: ${chain.join(' -> ')}`)
+const unreadableFileError = (fileName: string) =>
+  configError(5083, `Cannot read file '${fileName}'.`)
+
+const withoutLocation = ({
+  fileName: _file,
+  startPosition: _start,
+  endPosition: _end,
+  sourceLines: _lines,
+  ...diagnostic
+}: Diagnostic): Diagnostic => ({ ...diagnostic, pos: -1, end: -1 })
 
 /**
  * The unstable backend: TypeScript 7.0, whose API only builds programs from tsconfig
@@ -186,7 +208,9 @@ export const createUnstableBackend = (
     )
     return resolved !== undefined && existsSync(resolved) ? resolved : undefined
   }
-  const readRawConfig = createUnstableRawConfigReader(resolveExtended)
+  const readConfigText = (fileName: string) =>
+    virtualConfigs.get(fileName) ?? readFileSync(fileName, 'utf8')
+  const readRawConfig = createUnstableRawConfigReader(resolveExtended, readConfigText)
 
   const readEnumValues = createUnstableEnumReader((compilerOptions) => {
     const name = nextConfigName()
@@ -354,8 +378,7 @@ export const createUnstableBackend = (
     }
   }
 
-  const parseConfigFile = (file: DocumentIdentifier): ParsedCommandLine => {
-    const configFileName = toFileName(file, currentDirectory)
+  const parseConfig = (configFileName: string): ParsedCommandLine => {
     const parsed = api.parseConfigFile(configFileName)
     const { raw, circularity } = readRawConfig(configFileName)
     // 7.0's parseConfigFile leaves the errors out; the project opened from the file has them.
@@ -369,15 +392,100 @@ export const createUnstableBackend = (
     return withoutUndefined({
       fileNames: parsed.fileNames,
       options: markFromConfigFile(readEnumValues(parsed.options)),
-      errors: locateDiagnostics(errors, (fileName) => readFileSync(fileName, 'utf8')),
-      raw,
+      errors: locateDiagnostics(errors, readConfigText),
       ...configFileFields(raw, configFileName),
     })
   }
 
+  /** Lets TypeScript find `text` under a file name, in place of a real file of that name. */
+  const withConfigText = <T>(fileName: string, text: string, run: () => T) => {
+    virtualConfigs.set(fileName, text)
+    try {
+      return run()
+    } finally {
+      virtualConfigs.delete(fileName)
+      // 7.0 remembers the text, so the next config that extends this file has to name it.
+      jsonFilesRead.add(fileName)
+    }
+  }
+
+  const parseConfigFileTextToJson = (
+    fileName: string,
+    jsonText: string,
+  ): ReadConfigFileResponse => {
+    const configFileName = toFileName(fileName, currentDirectory)
+    const { config = {}, root, hasSyntaxErrors } = parseConfigText(jsonText)
+    // 7.0 crashes on a list with an object in it, so it only gets to see objects.
+    if (root !== undefined && !root.isObject) {
+      if (Object.keys(config).length > 0) return { config }
+      const error = {
+        ...configError(
+          rootNotAnObject,
+          "The root value of a 'tsconfig.json' file must be an object.",
+        ),
+        fileName: configFileName,
+        pos: root.pos,
+        end: root.end,
+      }
+      return withoutUndefined({ config, error: locateDiagnostics([error], () => jsonText)[0] })
+    }
+    if (root !== undefined && !hasSyntaxErrors) return { config }
+    // TypeScript words the error, among those about the options and files the text asks for.
+    const [errors = []] = withConfigText(configFileName, jsonText, () =>
+      readRawConfig(configFileName).circularity === undefined
+        ? configParsingDiagnosticsOf([configFileName])
+        : [],
+    )
+    const [error] = locateDiagnostics(
+      errors.filter(({ code }) => code >= 1000 && code < 2000),
+      () => jsonText,
+    )
+    return withoutUndefined({ config, error })
+  }
+
+  const readConfigFile = (file: DocumentIdentifier): ReadConfigFileResponse => {
+    const fileName = toFileName(file, currentDirectory)
+    const text = (() => {
+      try {
+        return readFileSync(fileName, 'utf8')
+      } catch {
+        return undefined
+      }
+    })()
+    return text === undefined
+      ? { config: {}, error: unreadableFileError(fileName) }
+      : parseConfigFileTextToJson(fileName, text)
+  }
+
+  const parseJsonConfigFileContent = (
+    json: unknown,
+    { configFileName, configDirectory }: JsonConfigFileLocation,
+  ): ParsedCommandLine => {
+    const name =
+      configFileName === undefined
+        ? nextConfigName(toFileName(configDirectory as string, currentDirectory))
+        : toFileName(configFileName, currentDirectory)
+    const parsed = withConfigText(name, JSON.stringify(json ?? {}), () => parseConfig(name))
+    const { configFilePath, ...unnamedOptions } = parsed.options
+    return {
+      ...parsed,
+      options: configFileName === undefined ? unnamedOptions : parsed.options,
+      // The text is generated, so a position in it means nothing to the caller.
+      errors: parsed.errors.map((error) =>
+        error.fileName === name ? withoutLocation(error) : error,
+      ),
+    }
+  }
+
   return {
     createProgram,
-    parseConfigFile,
+    parseConfigFile: (file: DocumentIdentifier) => parseConfig(toFileName(file, currentDirectory)),
+    readConfigFile,
+    parseConfigFileTextToJson,
+    parseJsonConfigFileContent,
+    parseCommandLine: (_commandLine: readonly string[]): ParsedCommandLine => {
+      throw new UnavailableError('parseCommandLine', version)
+    },
     checkerCapability: (method: CheckerMethod) => unstableCheckerCapability(ts, method),
     close: () => {
       for (const program of livePrograms) program.dispose()

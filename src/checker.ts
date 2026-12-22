@@ -276,7 +276,7 @@ export type Project = {
   readonly currentDirectory: string
 }
 
-/** Thrown when the installed TypeScript cannot provide a checker method. */
+/** Thrown when the installed TypeScript cannot provide a feature, such as a checker method. */
 export class UnavailableError extends Error {
   readonly feature: string
 
