@@ -36,6 +36,30 @@ write(
   '{ "compilerOptions": { "strict": true, "paths": { "@lib/*": ["./lib/*"] } }, "files": ["main.ts"] }',
 )
 
+write(
+  'lib/main.ts',
+  'export const root: HTMLElement | null = document.body\nexport const text: string = [1].at(0)\n',
+)
+write(
+  'lib/tsconfig.json',
+  '{ "compilerOptions": { "strict": true, "lib": ["ES2022", "dom"], "types": [] }, "files": ["main.ts"] }',
+)
+
+write('base-url/src/value.ts', 'export const value = 1\n')
+write(
+  'base-url/src/main.ts',
+  "import { value } from '@/value'\nexport const text: string = value\n",
+)
+// TypeScript 6.0 reports `baseUrl` as deprecated unless told otherwise, which older versions reject.
+for (const [name, extra] of [
+  ['tsconfig.json', ''],
+  ['tsconfig.6.0.json', '"ignoreDeprecations": "6.0", '],
+])
+  write(
+    `base-url/${name}`,
+    `{ "compilerOptions": { ${extra}"strict": true, "module": "esnext", "moduleResolution": "node", "baseUrl": "./src", "paths": { "@/*": ["*"] }, "types": [] }, "files": ["src/main.ts"] }`,
+  )
+
 const tscErrorCodes = (version: Version, args: readonly string[]) => {
   const tsc = fileURLToPath(
     new URL(`../node_modules/typescript-${version}/bin/tsc`, import.meta.url),
@@ -80,5 +104,37 @@ describe.each(versions)('TypeScript %s', (version) => {
     // 2322: the import resolved and its type reached `text`; 2307 would mean it did not.
     expect(codes).toEqual([2322])
     expect(codes).toEqual(tscErrorCodes(version, ['-p', 'sub/tsconfig.json', '--noEmit']))
+  })
+  it('takes lib from a tsconfig', () => {
+    using api = openAPI()
+    const { fileNames, options } = api.parseConfigFile('lib/tsconfig.json')
+    using program = api.createProgram(fileNames, options)
+    const codes = [...program.getProgramDiagnostics(), ...program.getSemanticDiagnostics()].map(
+      ({ code }) => code,
+    )
+    // 2322 alone: both `document` and `Array.prototype.at` are known.
+    expect(codes).toEqual([2322])
+    expect(codes).toEqual(tscErrorCodes(version, ['-p', 'lib/tsconfig.json', '--noEmit']))
+    expect(api.bridge.approximationsOf(program)).toEqual([])
+  })
+
+  it('takes lib as the file names parseConfigFile returns', () => {
+    using api = openAPI()
+    using program = api.createProgram(['lib/main.ts'], { lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'] })
+    expect(program.getProgramDiagnostics()).toEqual([])
+    expect(program.getSemanticDiagnostics().map(({ code }) => code)).toEqual([2322])
+  })
+})
+
+// TypeScript 7 removed `baseUrl`.
+describe.each(['4.9', '5.0', '5.9', '6.0'] as const)('baseUrl on TypeScript %s', (version) => {
+  it('resolves relative paths against it, not against the directory of the tsconfig', () => {
+    using api = new API({ cwd: project, typescript: `typescript-${version}` })
+    const config = version === '6.0' ? 'base-url/tsconfig.6.0.json' : 'base-url/tsconfig.json'
+    const { fileNames, options } = api.parseConfigFile(config)
+    using program = api.createProgram(fileNames, options)
+    const codes = program.getSemanticDiagnostics().map(({ code }) => code)
+    expect(codes).toEqual([2322])
+    expect(codes).toEqual(tscErrorCodes(version, ['-p', config, '--noEmit']))
   })
 })

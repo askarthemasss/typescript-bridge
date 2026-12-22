@@ -192,6 +192,15 @@ const enumValueName = (option: EnumOptionName, options: CompilerOptions) => {
 const isEnumOptionName = (option: string): option is EnumOptionName =>
   (enumOptionNames as readonly string[]).includes(option)
 
+// TypeScript parses the tsconfig value `es2022` to the file name `lib.es2022.d.ts`, so
+// options from parseConfigFile hold file names, which a tsconfig does not accept.
+const libName = (lib: string) => /^lib\.(.+)\.d\.ts$/i.exec(lib)?.[1] ?? lib
+
+const configValue = (option: string, value: unknown, options: CompilerOptions) => {
+  if (isEnumOptionName(option)) return enumValueName(option, options)
+  return option === 'lib' ? options.lib?.map(libName) : value
+}
+
 /**
  * Rewrites 7.1-shaped options into tsconfig spelling.
  * Options left `undefined` and enum members meaning "unset" (such as `JsxEmit.None`) are omitted.
@@ -199,9 +208,6 @@ const isEnumOptionName = (option: string): option is EnumOptionName =>
 export const toConfigJson = (options: CompilerOptions) =>
   Object.fromEntries(
     Object.entries(options)
-      .map(([option, value]) => [
-        option,
-        isEnumOptionName(option) ? enumValueName(option, options) : value,
-      ])
+      .map(([option, value]) => [option, configValue(option, value, options)])
       .filter(([, value]) => value !== undefined),
   ) as ConfigJson
