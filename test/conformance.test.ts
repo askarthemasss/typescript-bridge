@@ -213,6 +213,22 @@ describe('approximations', () => {
     ])
   })
 
+  it('lists the 7.1 defaults that TypeScript 5.9 and 6.0 cannot take', () => {
+    // 5.9 knows targets up to es2024 and has no stableTypeOrdering; 6.0 knows es2025.
+    const approximationsOn = (version: '5.9' | '6.0') => {
+      using api = openAPI(version)
+      using program = api.createProgram(['a.ts'], {})
+      return api.bridge.approximationsOf(program)
+    }
+    expect(approximationsOn('5.9')).toEqual([
+      { option: 'target', source: 'default', requested: 'es2026', applied: 'es2024' },
+      { option: 'stableTypeOrdering', source: 'default', requested: true, applied: undefined },
+    ])
+    expect(approximationsOn('6.0')).toEqual([
+      { option: 'target', source: 'default', requested: 'es2026', applied: 'es2025' },
+    ])
+  })
+
   it('passes TypeScript 7.0 only the options and values it accepts', () => {
     using api = openAPI('7.0')
     using program = api.createProgram(['a.ts'], {})
