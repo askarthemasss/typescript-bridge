@@ -16,8 +16,14 @@ body:
       required: true
   - type: input
     attributes:
-      label: What runtime/platform is your app running on? (with version if possible)
-      placeholder: Node.js, Deno, Bun, Cloudflare Workers, etc.
+      label: What version of TypeScript are you using?
+      placeholder: 5.9.3
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: What runtime and operating system are you using?
+      placeholder: Node.js 22.18.0 on Ubuntu 24.04
     validations:
       required: true
   - type: textarea
@@ -26,6 +32,10 @@ body:
       description: Explain the bug and provide a code snippet that can reproduce it.
     validations:
       required: true
+  - type: textarea
+    attributes:
+      label: What tsconfig or createProgram options are you using?
+      description: Include the settings relevant to reproducing the bug.
   - type: textarea
     attributes:
       label: What is the expected behavior?
