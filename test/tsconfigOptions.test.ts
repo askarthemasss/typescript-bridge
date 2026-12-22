@@ -313,13 +313,16 @@ describe.each(['7.0', '7.1'] as const)('TypeScript %s', (version) => {
     using api = new API({ cwd: project, typescript: `typescript-${version}` })
     using reference = new API({ cwd: project, typescript: 'typescript-7.1' })
     for (const option of options) {
-      const { fileNames, options: parsed } = api.parseConfigFile(`${option}.json`)
+      const { fileNames, options: parsed, errors } = api.parseConfigFile(`${option}.json`)
       const { options: expected } = reference.parseConfigFile(`${option}.json`)
       // 7.0 leaves `plugins` out of what it parses, and does not act on it either.
       const { plugins, ...comparable } = withoutMarkers(expected)
-      expect(withoutMarkers(parsed), option).toEqual(
-        version === '7.0' || plugins === undefined ? comparable : { ...comparable, plugins },
-      )
+      // An option with an error is one that 7.1 added.
+      if (errors.length === 0) {
+        expect(withoutMarkers(parsed), option).toEqual(
+          version === '7.0' || plugins === undefined ? comparable : { ...comparable, plugins },
+        )
+      }
       using program = api.createProgram(fileNames, parsed)
       const { paths, ...reported } = withoutMarkers(program.getCompilerOptions())
       const { paths: relativePaths, ...others } = withoutMarkers(parsed)

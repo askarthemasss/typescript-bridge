@@ -3,6 +3,7 @@ import { type ConfigJson, enumOptionNames } from '../configJson'
 import type { Diagnostic } from '../diagnostic'
 
 const unknownCompilerOption = 5023
+const commandLineOnlyOption = 6266
 const invalidOptionValue = 6046
 
 const listOption = 'lib'
@@ -30,7 +31,8 @@ const writeConfig = (options: readonly (readonly [string, unknown])[]) => {
 
 /**
  * Learns which options, enum values and libs the installed TypeScript 7.0 accepts by asking it:
- * it reports unknown options (TS5023) and rejected values (TS6046) on generated tsconfigs.
+ * on generated tsconfigs, it reports unknown options (TS5023), options for the command line
+ * only (TS6266) and rejected values (TS6046).
  * Answers are cached, so each option and value is asked about once per backend.
  *
  * `openConfigs` parses tsconfig texts and returns their config parsing diagnostics, in order.
@@ -78,7 +80,8 @@ export const createUnstableSupportProbe = (
       const reported = (code: number, at: number) =>
         diagnostics.some((diagnostic) => diagnostic.code === code && diagnostic.pos === at)
       for (const { option, value, keyAt, valueAt } of entries) {
-        const known = !reported(unknownCompilerOption, keyAt)
+        const known =
+          !reported(unknownCompilerOption, keyAt) && !reported(commandLineOnlyOption, keyAt)
         knownOptions.set(option, known)
         if (typeof value === 'string' && takesNames(option)) {
           valuesOf(option).set(value, known && !reported(invalidOptionValue, valueAt))

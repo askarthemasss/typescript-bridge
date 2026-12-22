@@ -266,6 +266,60 @@ describe('approximations', () => {
     expect(() => strictApi.createProgram(['a.ts'], { lib: ['es2026'] })).toThrow(ApproximationError)
   })
 
+  it.each(
+    versions.flatMap((version) =>
+      [{ locale: 'ja' }, { ignoreConfig: true }].map((options) => [version, options] as const),
+    ),
+  )('takes command-line options on TypeScript %s without an error: %j', (version, options) => {
+    using api = openAPI(version)
+    using program = api.createProgram(['a.ts'], options)
+    expect(program.getProgramDiagnostics()).toEqual([])
+    const dropped = Object.entries(options).map(([option, requested]) => ({
+      option,
+      source: 'explicit',
+      requested,
+      applied: undefined,
+    }))
+    const explicit = api.bridge
+      .approximationsOf(program)
+      .filter(({ source }) => source === 'explicit')
+    // 4.9 and 5.0 know `locale` and accept it anywhere.
+    const accepted = version === '7.1' || ('locale' in options && /^(4\.9|5\.0)$/.test(version))
+    expect(explicit).toEqual(accepted ? [] : dropped)
+  })
+
+  // 7.1 accepts these with its bundler resolution, which 5.x does not offer for CommonJS.
+  const exportsOptions = {
+    customConditions: ['custom'],
+    resolvePackageJsonExports: true,
+    resolvePackageJsonImports: true,
+  }
+
+  it.each(versions)(
+    'reports no error for options of bundler resolution next to CommonJS on TypeScript %s',
+    (version) => {
+      using api = openAPI(version)
+      using program = api.createProgram(['a.ts'], {
+        module: ModuleKind.CommonJS,
+        ...exportsOptions,
+      })
+      expect(program.getProgramDiagnostics()).toEqual([])
+      const explicit = api.bridge
+        .approximationsOf(program)
+        .filter(({ source }) => source === 'explicit')
+      expect(explicit).toEqual(
+        version.startsWith('4.') || version.startsWith('5.')
+          ? Object.entries(exportsOptions).map(([option, requested]) => ({
+              option,
+              source: 'explicit',
+              requested,
+              applied: undefined,
+            }))
+          : [],
+      )
+    },
+  )
+
   it('takes every lib natively on TypeScript 7.1', () => {
     using api = openAPI('7.1')
     using program = api.createProgram(['a.ts'], { lib: ['es2026', 'dom'] })
