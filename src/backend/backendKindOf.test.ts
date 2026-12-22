@@ -22,10 +22,17 @@ it.each([
   expect(backendKindOf(version)).toBe(kind)
 })
 
-// npm checks the peer range without `includePrerelease`, so only these prereleases pass it.
-it.each(['4.9.0-beta', '4.9.5', '6.0.3', '7.0.0-beta', '7.0.2', '7.1.0-rc.1', '7.9.0'])(
+it.each(['4.9.0', '4.9.5', '5.0.4', '6.0.3', '7.0.0', '7.0.2', '7.1.0', '7.9.0'])(
   'the peer range admits TypeScript %s',
   (version) => {
     expect(satisfies(version, peerDependencies.typescript)).toBe(true)
+  },
+)
+
+// npm checks the peer range without `includePrerelease`, so every prerelease falls outside it.
+it.each(['4.8.4', '4.9.0-beta', '7.0.0-beta', '7.1.0-rc.1', '7.2.0-beta', '8.0.0-beta', '8.0.0'])(
+  'the peer range rejects TypeScript %s',
+  (version) => {
+    expect(satisfies(version, peerDependencies.typescript)).toBe(false)
   },
 )
