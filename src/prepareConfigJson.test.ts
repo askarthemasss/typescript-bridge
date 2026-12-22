@@ -13,6 +13,7 @@ describe('prepareConfigJson', () => {
     expect(json).toEqual({
       ...toConfigJson(latestDefaults),
       target: 'es2020',
+      module: 'es2020',
       newLine: 'crlf',
       strict: false,
     })
@@ -21,10 +22,27 @@ describe('prepareConfigJson', () => {
     expect(defaultKeys.has('module')).toBe(true)
   })
 
+  it.each([
+    [ScriptTarget.ES5, 'commonjs'],
+    [ScriptTarget.ES2015, 'es2015'],
+    [ScriptTarget.ES2019, 'es2015'],
+    [ScriptTarget.ES2020, 'es2020'],
+    [ScriptTarget.ES2021, 'es2020'],
+    [ScriptTarget.ES2022, 'es2022'],
+    [ScriptTarget.ES2026, 'es2022'],
+    [ScriptTarget.ESNext, 'esnext'],
+  ])('derives the module default from target %s', (target, module) => {
+    expect(prepareConfigJson({ target }, undefined).json).toMatchObject({ module })
+    expect(
+      prepareConfigJson({ target, module: ModuleKind.Preserve }, undefined).json,
+    ).toMatchObject({ module: 'preserve' })
+  })
+
   it('keeps the native defaults for options from a config file, also after spreading them', () => {
     const fromConfig = markFromConfigFile({ strict: false })
     expect(prepareConfigJson({ ...fromConfig, noEmit: true }, undefined)).toEqual({
       json: { strict: false, noEmit: true },
+      defaults: {},
       defaultKeys: new Set(),
     })
   })

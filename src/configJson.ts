@@ -194,7 +194,10 @@ const isEnumOptionName = (option: string): option is EnumOptionName =>
 
 // TypeScript parses the tsconfig value `es2022` to the file name `lib.es2022.d.ts`, so
 // options from parseConfigFile hold file names, which a tsconfig does not accept.
-const libName = (lib: string) => /^lib\.(.+)\.d\.ts$/i.exec(lib)?.[1] ?? lib
+const libName = (lib: string) => {
+  const name = lib.toLowerCase()
+  return /^lib\.(.+)\.d\.ts$/.exec(name)?.[1] ?? name
+}
 
 const configValue = (option: string, value: unknown, options: CompilerOptions) => {
   if (isEnumOptionName(option)) return enumValueName(option, options)

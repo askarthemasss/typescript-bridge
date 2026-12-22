@@ -47,11 +47,11 @@ Pass `typescript: '<module specifier>'` to drive another installation, such as a
 
 ### Defaults
 
-Options read from a tsconfig keep the installed TypeScript's own defaults, so results match its `tsc`. Options you pass to `createProgram` directly get the TypeScript 7.1 defaults (`strict`, `target: es2026`, `module: es2022`, `moduleResolution: bundler`, and so on). Options you set are never overwritten. Use `defaults: 'native'` or `defaults: 'latest'` to choose for every program.
+Options read from a tsconfig keep the installed TypeScript's own defaults, so results match its `tsc`. Options you pass to `createProgram` directly get the TypeScript 7.1 defaults (`strict`, `target: es2026`, a `module` that follows the target, `moduleResolution: bundler`, and so on). Options you set are never overwritten. Use `defaults: 'native'` or `defaults: 'latest'` to choose for every program.
 
 ### Approximations
 
-When an older TypeScript cannot take an option, the bridge uses the closest value it has and records it. Nothing is approximated silently. Options the installed TypeScript does not know are dropped and recorded with `applied: undefined`. Options that TypeScript 7 removed, such as `baseUrl` or `esModuleInterop: false`, are recorded the same way but still passed on, so TypeScript reports its own error for them.
+When an older TypeScript cannot take an option, the bridge uses the closest value it has and records it. Entries of `lib` are replaced one by one, and left out when nothing comes close. Nothing is approximated silently. Options the installed TypeScript does not know are dropped and recorded with `applied: undefined`. Options that TypeScript 7 removed, such as `baseUrl` or `esModuleInterop: false`, are recorded the same way but still passed on, so TypeScript reports its own error for them.
 
 ```ts
 using program = api.createProgram(['index.ts'], {})

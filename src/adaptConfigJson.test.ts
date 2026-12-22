@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { adaptConfigJson, type OptionSupport } from './adaptConfigJson'
 
 const classic49Like: OptionSupport = {
-  has: (option) => ['target', 'module', 'moduleResolution', 'strict'].includes(option),
+  has: (option) => ['target', 'module', 'moduleResolution', 'strict', 'lib'].includes(option),
   values: (option) => {
     switch (option) {
       case 'target':
@@ -11,6 +11,8 @@ const classic49Like: OptionSupport = {
         return ['commonjs', 'es2022', 'esnext', 'node16', 'nodenext']
       case 'moduleResolution':
         return ['classic', 'node', 'node16', 'nodenext']
+      case 'lib':
+        return ['es5', 'es2015', 'es2021', 'es2022', 'esnext', 'esnext.array', 'dom']
       default:
         return undefined
     }
@@ -38,8 +40,22 @@ describe('adaptConfigJson', () => {
     expect(result.approximations).toEqual([{ option, source: 'explicit', requested, applied }])
   })
 
+  it.each([
+    ['a year', ['es2025', 'dom'], ['es2022', 'dom']],
+    ['a part of a year', ['es2022', 'es2023.array'], ['es2022', 'esnext.array']],
+    ['two years with the same substitute', ['es2024', 'es2025'], ['es2022']],
+    ['one without a substitute', ['es2022', 'decorators'], ['es2022']],
+    ['a year without a known order', ['es2022', 'es2099'], ['es2022']],
+  ])('replaces or drops a lib the backend lacks: %s', (_, requested, applied) => {
+    const result = adaptConfigJson({ lib: requested }, new Set(), classic49Like)
+    expect(result.json).toEqual({ lib: applied })
+    expect(result.approximations).toEqual([
+      { option: 'lib', source: 'explicit', requested, applied },
+    ])
+  })
+
   it('keeps supported values and options without enum values untouched', () => {
-    const json = { target: 'es2020', module: 'nodenext', strict: true }
+    const json = { target: 'es2020', module: 'nodenext', strict: true, lib: ['es2022', 'dom'] }
     expect(adaptConfigJson(json, new Set(), classic49Like)).toEqual({ json, approximations: [] })
   })
 
