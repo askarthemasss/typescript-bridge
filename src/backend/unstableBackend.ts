@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { absolutizePaths } from '../absolutizePaths'
 import { adaptConfigJson } from '../adaptConfigJson'
 import type { ForeignNode } from '../ast/createForeignAst'
 import { createUnstableAst, type UnstableAstModule } from '../ast/unstableAst'
 import type { CheckerMethod, Project } from '../checker'
 import type { CompilerOptions } from '../compilerOptions'
+import { configFileFields } from '../configFileFields'
 import type { Diagnostic } from '../diagnostic'
 import { createDisposeGuard } from '../disposeGuard'
 import { disposeSymbol } from '../disposeSymbol'
+import { DiagnosticCategory } from '../enums'
 import { guardChecker } from '../guardChecker'
 import { lazy } from '../lazy'
 import { locateDiagnostics } from '../locateDiagnostics'
@@ -17,7 +19,9 @@ import { type DefaultsMode, markFromConfigFile, prepareConfigJson } from '../pre
 import type { DocumentIdentifier, ParsedCommandLine, Program } from '../program'
 import { toFileName } from '../toFileName'
 import { unhonoredApproximations } from '../unhonoredApproximations'
+import { withoutUndefined } from '../withoutUndefined'
 import { createUnstableEnumReader } from './createUnstableEnumReader'
+import { createUnstableRawConfigReader } from './createUnstableRawConfigReader'
 import { createUnstableSupportProbe } from './createUnstableSupportProbe'
 import {
   createUnstableChecker,
@@ -81,6 +85,14 @@ const virtualConfigArtifacts = [
   18003, // No inputs were found in config file.
 ]
 
+const circularityError = (chain: readonly string[]): Diagnostic => ({
+  pos: -1,
+  end: -1,
+  code: 18000,
+  category: DiagnosticCategory.Error,
+  text: `Circularity detected while resolving configuration: ${chain.join(' -> ')}`,
+})
+
 /**
  * The unstable backend: TypeScript 7.0, whose API only builds programs from tsconfig
  * files. `createProgram` writes an in-memory tsconfig that the compiler reads through
@@ -99,11 +111,13 @@ export const createUnstableBackend = (
   const recordJsonFile = (fileName: string) => {
     if (fileName.endsWith('.json') && !virtualConfigs.has(fileName)) jsonFilesRead.add(fileName)
   }
+  const readListeners = new Set<(fileName: string) => void>()
   const api = new ts.API({
     cwd: currentDirectory,
     fs: {
       readFile: (fileName) => {
         recordJsonFile(fileName)
+        for (const listener of readListeners) listener(fileName)
         return virtualConfigs.get(fileName)
       },
       fileExists: (fileName) => {
@@ -113,8 +127,8 @@ export const createUnstableBackend = (
     },
   })
   // Unpredictable, so a generated config never shadows a real file of the same name.
-  const nextConfigName = () =>
-    `${toFileName('.', currentDirectory)}/__typescript_bridge_${randomUUID()}__.tsconfig.json`
+  const nextConfigName = (directory = currentDirectory) =>
+    `${toFileName('.', directory)}/__typescript_bridge_${randomUUID()}__.tsconfig.json`
 
   /**
    * Opens tsconfig files as projects, in order, with the snapshot that keeps them alive.
@@ -152,6 +166,27 @@ export const createUnstableBackend = (
       snapshot.dispose()
     }
   }
+
+  // 7.0 has no call that resolves `extends`, but it reads the file it resolved to, and before
+  // the files that one extends. For a package it reads the package.json first.
+  const resolveExtended = (specifier: string, directory: string) => {
+    const name = nextConfigName(directory)
+    const filesRead: string[] = []
+    const listener = (fileName: string) => filesRead.push(fileName)
+    virtualConfigs.set(name, JSON.stringify({ extends: specifier, files: [] }))
+    readListeners.add(listener)
+    try {
+      api.parseConfigFile(name)
+    } finally {
+      readListeners.delete(listener)
+      virtualConfigs.delete(name)
+    }
+    const resolved = filesRead.find(
+      (fileName) => fileName !== name && !fileName.endsWith('/package.json'),
+    )
+    return resolved !== undefined && existsSync(resolved) ? resolved : undefined
+  }
+  const readRawConfig = createUnstableRawConfigReader(resolveExtended)
 
   const readEnumValues = createUnstableEnumReader((compilerOptions) => {
     const name = nextConfigName()
@@ -322,15 +357,22 @@ export const createUnstableBackend = (
   const parseConfigFile = (file: DocumentIdentifier): ParsedCommandLine => {
     const configFileName = toFileName(file, currentDirectory)
     const parsed = api.parseConfigFile(configFileName)
+    const { raw, circularity } = readRawConfig(configFileName)
     // 7.0's parseConfigFile leaves the errors out; the project opened from the file has them.
     // That list also holds the JSON syntax errors (TS1xxx), which 7.1's parseConfigFile omits.
-    const [diagnostics = []] = configParsingDiagnosticsOf([configFileName])
+    // Opening a config that extends itself would never return, so only that error is reported.
+    const [diagnostics = []] =
+      circularity === undefined
+        ? configParsingDiagnosticsOf([configFileName])
+        : [[circularityError(circularity)]]
     const errors = diagnostics.filter(({ code }) => code < 1000 || code >= 2000)
-    return {
+    return withoutUndefined({
       fileNames: parsed.fileNames,
       options: markFromConfigFile(readEnumValues(parsed.options)),
       errors: locateDiagnostics(errors, (fileName) => readFileSync(fileName, 'utf8')),
-    }
+      raw,
+      ...configFileFields(raw, configFileName),
+    })
   }
 
   return {

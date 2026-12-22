@@ -43,6 +43,23 @@ export type Program = {
   [disposeSymbol]: () => void
 }
 
+/** A project that a tsconfig lists in `references`. */
+export type ProjectReference = {
+  /** Absolute path of the referenced tsconfig file, or of the directory that holds it. */
+  path: string
+  /** The path as the tsconfig has it. */
+  originalPath?: string | undefined
+  circular?: boolean | undefined
+}
+
+/** How an editor should download type declarations, from `typeAcquisition` in a tsconfig. */
+export type TypeAcquisition = {
+  enable?: boolean | undefined
+  include?: readonly string[] | undefined
+  exclude?: readonly string[] | undefined
+  disableFilenameBasedTypeAcquisition?: boolean | undefined
+}
+
 /** The result of `parseConfigFile`, with the fields of TypeScript 7.1's `ParsedCommandLine`. */
 export type ParsedCommandLine = {
   fileNames: readonly string[]
@@ -53,6 +70,13 @@ export type ParsedCommandLine = {
    */
   options: CompilerOptions
   errors: readonly Diagnostic[]
+  /**
+   * The JSON of the tsconfig, with the `files`, `include`, `exclude` and `compileOnSave`
+   * it inherits through `extends`.
+   */
   raw?: unknown
   compileOnSave?: boolean | undefined
+  /** The `references` of the tsconfig itself; `extends` does not inherit them. */
+  projectReferences?: readonly ProjectReference[] | undefined
+  typeAcquisition?: TypeAcquisition | undefined
 }
