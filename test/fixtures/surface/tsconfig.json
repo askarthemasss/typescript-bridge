@@ -1,0 +1,4 @@
+{
+  "compilerOptions": { "strict": true, "declaration": true, "types": [] },
+  "files": ["a.ts", "b.ts"]
+}
