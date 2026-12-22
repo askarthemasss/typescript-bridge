@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { isIdentifier, type Node, SyntaxKind } from '../src/ast'
@@ -129,6 +132,45 @@ describe('checker capability', () => {
     if (symbol === undefined) throw new Error('checker.ts has no exports.')
     expect(() => checker.symbolToString(symbol)).toThrow(UnavailableError)
   })
+
+  it.each(['4.9', '5.9', '6.0', '7.0'] as const)(
+    'answers type.isLiteralType() as TypeScript 7.1 does on TypeScript %s',
+    (version) => {
+      const dir = mkdtempSync(join(tmpdir(), 'tsb-literal-'))
+      try {
+        writeFileSync(
+          join(dir, 'literals.ts'),
+          [
+            'export const s = "hi" as const',
+            'export const n = 42 as const',
+            'export const b = 7n as const',
+            'export const t = true as const',
+            'export const f = false as const',
+            'export declare const big: bigint',
+            'export declare const bool: boolean',
+            'export declare const str: string',
+          ].join('\n'),
+        )
+        const measure = (v: Version) => {
+          using api = new API({ cwd: dir, typescript: `typescript-${v}` })
+          using program = api.createProgram(['literals.ts'], {})
+          const sourceFile = program.getSourceFile('literals.ts')
+          if (sourceFile === undefined) throw new Error('literals.ts is not in the program.')
+          const { checker } = program.getProject()
+          const mod = checker.getSymbolAtLocation(sourceFile)
+          if (mod === undefined) throw new Error('literals.ts has no module symbol.')
+          return Object.fromEntries(
+            checker
+              .getExportsOfModule(mod)
+              .map((sym) => [sym.name, checker.getTypeOfSymbol(sym).isLiteralType()]),
+          )
+        }
+        expect(measure(version)).toEqual(measure('7.1'))
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    },
+  )
 
   it('makes the checker throw once its program is disposed', () => {
     using api = new API({ cwd: fixture, typescript: 'typescript-5.9' })
