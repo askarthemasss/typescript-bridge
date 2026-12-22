@@ -4,6 +4,7 @@ import type { CompilerOptions } from '../compilerOptions'
 import type { ConfigJson } from '../configJson'
 import { createDisposeGuard } from '../disposeGuard'
 import { disposeSymbol } from '../disposeSymbol'
+import type { FormatCodeSettings } from '../formatCodeSettings'
 import { guardChecker } from '../guardChecker'
 import { lazy } from '../lazy'
 import { optionsNamedIn, removedOptionCodes, unknownOptionCodes } from '../optionsNamedIn'
@@ -31,6 +32,10 @@ export type NativeTypeScript = {
     readConfigFile: (file: DocumentIdentifier) => ReadConfigFileResponse
     parseConfigFileTextToJson: (fileName: string, jsonText: string) => ReadConfigFileResponse
     parseCommandLine: (commandLine: readonly string[]) => ParsedCommandLine
+    getCanonicalFileName: (fileName: string) => string
+    getEffectiveTypeRoots: (options: CompilerOptions) => readonly string[]
+    getTsBuildInfoEmitOutputFilePath: (options: CompilerOptions) => string | undefined
+    getDefaultFormatCodeSettings: () => FormatCodeSettings
     close: () => void
   }
 }
@@ -122,6 +127,9 @@ export const createNativeBackend = (ts: NativeTypeScript, currentDirectory: stri
     }
   }
 
+  // 7.1 throws from `getCanonicalFileName` until another request has started the compiler.
+  const startCompiler = lazy(() => api.getDefaultFormatCodeSettings())
+
   const withMarkedOptions = (parsed: ParsedCommandLine): ParsedCommandLine => ({
     ...parsed,
     options: markFromConfigFile(parsed.options),
@@ -129,6 +137,14 @@ export const createNativeBackend = (ts: NativeTypeScript, currentDirectory: stri
 
   return {
     createProgram,
+    getCanonicalFileName: (fileName: string) => {
+      startCompiler()
+      return api.getCanonicalFileName(fileName)
+    },
+    getEffectiveTypeRoots: (options: CompilerOptions) => api.getEffectiveTypeRoots(options),
+    getTsBuildInfoEmitOutputFilePath: (options: CompilerOptions) =>
+      api.getTsBuildInfoEmitOutputFilePath(options),
+    getDefaultFormatCodeSettings: () => api.getDefaultFormatCodeSettings(),
     parseConfigFile: (file: DocumentIdentifier) => withMarkedOptions(api.parseConfigFile(file)),
     readConfigFile: (file: DocumentIdentifier) => api.readConfigFile(file),
     parseConfigFileTextToJson: (fileName: string, jsonText: string) =>

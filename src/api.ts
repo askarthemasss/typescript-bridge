@@ -4,6 +4,7 @@ import { type Capability, capabilityOf, checkerMethodOf, type Feature } from './
 import type { CompilerOptions } from './compilerOptions'
 import { createDisposeGuard } from './disposeGuard'
 import { disposeSymbol } from './disposeSymbol'
+import type { FormatCodeSettings } from './formatCodeSettings'
 import type { DefaultsMode } from './prepareConfigJson'
 import type {
   DocumentIdentifier,
@@ -84,6 +85,41 @@ export class API {
 
   getCurrentDirectory() {
     return this.currentDirectory
+  }
+
+  /** The line break TypeScript 7.1 writes, which is `\n` on every platform. */
+  getNewLine() {
+    return '\n'
+  }
+
+  /**
+   * The form in which TypeScript compares file names: in lower case on a case-insensitive file
+   * system, unchanged otherwise.
+   */
+  getCanonicalFileName(fileName: string): string {
+    this.guard.ensureAlive()
+    return this.backend.getCanonicalFileName(fileName)
+  }
+
+  /**
+   * The `typeRoots` of the options, or else every `node_modules/@types` from the tsconfig, or the
+   * current directory, up to the root. The directories need not exist.
+   */
+  getEffectiveTypeRoots(compilerOptions: CompilerOptions): readonly string[] {
+    this.guard.ensureAlive()
+    return this.backend.getEffectiveTypeRoots(compilerOptions)
+  }
+
+  /** Where the `.tsbuildinfo` belongs, or `undefined` if the options do not produce one. */
+  getTsBuildInfoEmitOutputFilePath(compilerOptions: CompilerOptions): string | undefined {
+    this.guard.ensureAlive()
+    return this.backend.getTsBuildInfoEmitOutputFilePath(compilerOptions)
+  }
+
+  /** The formatting settings TypeScript 7.1 uses by default. */
+  getDefaultFormatCodeSettings(): FormatCodeSettings {
+    this.guard.ensureAlive()
+    return this.backend.getDefaultFormatCodeSettings()
   }
 
   /**

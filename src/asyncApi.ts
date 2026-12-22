@@ -1,6 +1,7 @@
 import { type APIOptions, type Bridge, API as SyncAPI } from './api'
 import { type Checker, checkerMethods } from './checker'
 import type { CompilerOptions } from './compilerOptions'
+import type { FormatCodeSettings } from './formatCodeSettings'
 import { lazy } from './lazy'
 import type {
   DocumentIdentifier,
@@ -143,6 +144,28 @@ export class API {
 
   getCurrentDirectory() {
     return this.api.getCurrentDirectory()
+  }
+
+  getNewLine() {
+    return this.api.getNewLine()
+  }
+
+  getCanonicalFileName(fileName: string): string {
+    return this.api.getCanonicalFileName(fileName)
+  }
+
+  async getEffectiveTypeRoots(compilerOptions: CompilerOptions): Promise<readonly string[]> {
+    return this.api.getEffectiveTypeRoots(compilerOptions)
+  }
+
+  async getTsBuildInfoEmitOutputFilePath(
+    compilerOptions: CompilerOptions,
+  ): Promise<string | undefined> {
+    return this.api.getTsBuildInfoEmitOutputFilePath(compilerOptions)
+  }
+
+  async getDefaultFormatCodeSettings(): Promise<FormatCodeSettings> {
+    return this.api.getDefaultFormatCodeSettings()
   }
 
   /** Creates a program as the synchronous `API.createProgram` does. */

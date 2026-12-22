@@ -7,11 +7,13 @@ import { createUnstableAst, type UnstableAstModule } from '../ast/unstableAst'
 import { type CheckerMethod, type Project, UnavailableError } from '../checker'
 import type { CompilerOptions } from '../compilerOptions'
 import { configFileFields } from '../configFileFields'
+import { createApiHelpers } from '../createApiHelpers'
 import type { Diagnostic } from '../diagnostic'
 import { createDisposeGuard } from '../disposeGuard'
 import { disposeSymbol } from '../disposeSymbol'
 import { DiagnosticCategory } from '../enums'
 import { guardChecker } from '../guardChecker'
+import { hasCaseSensitiveFileNames } from '../hasCaseSensitiveFileNames'
 import { lazy } from '../lazy'
 import { locateDiagnostics } from '../locateDiagnostics'
 import { optionsNamedIn, removedOptionCodes } from '../optionsNamedIn'
@@ -479,6 +481,7 @@ export const createUnstableBackend = (
 
   return {
     createProgram,
+    ...createApiHelpers(currentDirectory, hasCaseSensitiveFileNames),
     parseConfigFile: (file: DocumentIdentifier) => parseConfig(toFileName(file, currentDirectory)),
     readConfigFile,
     parseConfigFileTextToJson,
