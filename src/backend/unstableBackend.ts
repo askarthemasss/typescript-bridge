@@ -17,6 +17,7 @@ import { type DefaultsMode, markFromConfigFile, prepareConfigJson } from '../pre
 import type { DocumentIdentifier, ParsedCommandLine, Program } from '../program'
 import { toFileName } from '../toFileName'
 import { unhonoredApproximations } from '../unhonoredApproximations'
+import { createUnstableEnumReader } from './createUnstableEnumReader'
 import { createUnstableSupportProbe } from './createUnstableSupportProbe'
 import {
   createUnstableChecker,
@@ -152,6 +153,16 @@ export const createUnstableBackend = (
     }
   }
 
+  const readEnumValues = createUnstableEnumReader((compilerOptions) => {
+    const name = nextConfigName()
+    virtualConfigs.set(name, JSON.stringify({ compilerOptions, files: [] }))
+    try {
+      return api.parseConfigFile(name).options
+    } finally {
+      virtualConfigs.delete(name)
+    }
+  })
+
   const openConfigs = (texts: readonly string[]) => {
     const names = texts.map((text) => {
       const name = nextConfigName()
@@ -247,7 +258,7 @@ export const createUnstableBackend = (
       native
         .getConfigFileParsingDiagnostics()
         .filter(({ code }) => !virtualConfigArtifacts.includes(code))
-    const { configFilePath: _generated, ...nativeOptions } = project.compilerOptions
+    const { configFilePath: _generated, ...nativeOptions } = readEnumValues(project.compilerOptions)
     const compiledOptions: CompilerOptions =
       configFilePath === undefined ? nativeOptions : { ...nativeOptions, configFilePath }
     const dispose = () => {
@@ -317,7 +328,7 @@ export const createUnstableBackend = (
     const errors = diagnostics.filter(({ code }) => code < 1000 || code >= 2000)
     return {
       fileNames: parsed.fileNames,
-      options: markFromConfigFile(parsed.options),
+      options: markFromConfigFile(readEnumValues(parsed.options)),
       errors: locateDiagnostics(errors, (fileName) => readFileSync(fileName, 'utf8')),
     }
   }

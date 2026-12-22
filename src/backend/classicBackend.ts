@@ -8,14 +8,7 @@ import { type ConfigJson, enumOptionNames } from '../configJson'
 import type { Diagnostic } from '../diagnostic'
 import { createDisposeGuard } from '../disposeGuard'
 import { disposeSymbol } from '../disposeSymbol'
-import {
-  JsxEmit,
-  ModuleDetectionKind,
-  ModuleKind,
-  ModuleResolutionKind,
-  NewLineKind,
-  ScriptTarget,
-} from '../enums'
+import { enumsByOption } from '../enumsByOption'
 import { guardChecker } from '../guardChecker'
 import { lazy } from '../lazy'
 import { locateDiagnostics } from '../locateDiagnostics'
@@ -40,15 +33,6 @@ const enumNameAliases: Record<string, string> = {
   CarriageReturnLineFeed: 'CRLF',
   LineFeed: 'LF',
 }
-
-const bridgeEnums = {
-  target: ScriptTarget,
-  module: ModuleKind,
-  moduleResolution: ModuleResolutionKind,
-  jsx: JsxEmit,
-  newLine: NewLineKind,
-  moduleDetection: ModuleDetectionKind,
-} as const
 
 const classicEnums = (ts: ClassicTypeScript) =>
   ({
@@ -109,7 +93,7 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
   )
 
   const fromClassicEnum = (option: (typeof enumOptionNames)[number], value: unknown) => {
-    const bridgeEnum: Readonly<Record<string, number | string>> = bridgeEnums[option]
+    const bridgeEnum: Readonly<Record<string, number | string>> = enumsByOption[option]
     const classicEnum = enums[option]
     const name = Object.keys(classicEnum).find(
       (candidate) =>
@@ -138,11 +122,16 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
             ],
       ),
     )
-    // Classic TypeScript resolves relative `paths` against `baseUrl` or, without one, against
-    // `pathsBasePath`, which has no 7.1 counterpart. Absolute mappings need neither.
+    // Without a `baseUrl`, classic TypeScript resolves `paths` against `pathsBasePath`, which
+    // has no 7.1 counterpart. Absolute mappings resolve the same way without it.
     if (paths !== undefined) {
-      const base = [rest.baseUrl, pathsBasePath].find((path) => typeof path === 'string')
-      converted.paths = absolutizePaths(paths as Record<string, string[]>, base ?? currentDirectory)
+      converted.paths =
+        rest.baseUrl === undefined
+          ? absolutizePaths(
+              paths as Record<string, string[]>,
+              typeof pathsBasePath === 'string' ? pathsBasePath : currentDirectory,
+            )
+          : paths
     }
     return converted as CompilerOptions
   }
