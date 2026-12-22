@@ -1,6 +1,7 @@
 import { type APIOptions, type Bridge, API as SyncAPI } from './api'
 import { type Checker, checkerMethods } from './checker'
 import type { CompilerOptions } from './compilerOptions'
+import { lazy } from './lazy'
 import type { DocumentIdentifier, ParsedCommandLine, Program } from './program'
 
 // Node.js before 18.18 has no `Symbol.asyncDispose`; see disposeSymbol.ts.
@@ -67,6 +68,15 @@ const toAsyncChecker = (checker: Checker) =>
 
 const toAsyncProgram = (program: Program): AsyncProgram => {
   const dispose = promised(program.dispose)
+  const project = lazy((): AsyncProject => {
+    const { checker, configFileName, currentDirectory } = program.getProject()
+    return {
+      program: asyncProgram,
+      checker: toAsyncChecker(checker),
+      configFileName,
+      currentDirectory,
+    }
+  })
   const asyncProgram: AsyncProgram = {
     getCurrentDirectory: program.getCurrentDirectory,
     getCompilerOptions: program.getCompilerOptions,
@@ -81,13 +91,9 @@ const toAsyncProgram = (program: Program): AsyncProgram => {
     getGlobalDiagnostics: promised(program.getGlobalDiagnostics),
     getConfigFileParsingDiagnostics: promised(program.getConfigFileParsingDiagnostics),
     getProject: () => {
-      const { checker, configFileName, currentDirectory } = program.getProject()
-      return {
-        program: asyncProgram,
-        checker: toAsyncChecker(checker),
-        configFileName,
-        currentDirectory,
-      }
+      // Keep the synchronous program's disposal guard active even after caching the wrapper.
+      program.getProject()
+      return project()
     },
     dispose,
     [asyncDisposeSymbol]: dispose,

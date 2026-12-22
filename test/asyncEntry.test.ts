@@ -5,7 +5,7 @@ import { API as SyncAPI } from '../src/sync'
 
 const fixture = fileURLToPath(new URL('fixtures/checker/', import.meta.url))
 
-describe.each(['4.9', '7.0', '7.1'] as const)('TypeScript %s', (version) => {
+describe.each(['4.9', '5.0', '5.9', '6.0', '7.0', '7.1'] as const)('TypeScript %s', (version) => {
   it('answers with Promises of what the synchronous API returns', async () => {
     const typescript = `typescript-${version}`
     const options = { skipLibCheck: true }
@@ -20,7 +20,14 @@ describe.each(['4.9', '7.0', '7.1'] as const)('TypeScript %s', (version) => {
 
     const sourceFile = await program.getSourceFile('checker.ts')
     if (sourceFile === undefined) throw new Error('checker.ts is not in the program.')
-    const { checker } = program.getProject()
+    const project = program.getProject()
+    const { checker } = project
+    expect(program.getProject()).toBe(project)
+    expect(program.getProject().checker).toBe(checker)
+    expect(project.program).toBe(program)
+    await using otherProgram = await api.createProgram(['checker.ts'], {})
+    expect(otherProgram.getProject()).not.toBe(project)
+    expect(otherProgram.getProject().checker).not.toBe(checker)
     const symbol = await checker.getSymbolAtLocation(sourceFile)
     if (symbol === undefined) throw new Error('checker.ts is not a module.')
     const exports = await checker.getExportsOfModule(symbol)
@@ -34,7 +41,21 @@ describe.each(['4.9', '7.0', '7.1'] as const)('TypeScript %s', (version) => {
     await using api = new API({ cwd: fixture, typescript: `typescript-${version}` })
     const program = await api.createProgram(['checker.ts'], {})
     await program.dispose()
+    expect(() => program.getProject()).toThrow('disposed')
     await expect(program.getSemanticDiagnostics()).rejects.toThrow('disposed')
     await expect(api.parseConfigFile('missing.json')).rejects.toThrow()
+  })
+
+  it('rejects access to a cached project after disposal or API close', async () => {
+    await using api = new API({ cwd: fixture, typescript: `typescript-${version}` })
+    const program = await api.createProgram(['checker.ts'], {})
+    program.getProject()
+    await program.dispose()
+    expect(() => program.getProject()).toThrow('disposed')
+
+    const otherProgram = await api.createProgram(['checker.ts'], {})
+    otherProgram.getProject()
+    await api.close()
+    expect(() => otherProgram.getProject()).toThrow('disposed')
   })
 })
