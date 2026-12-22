@@ -355,7 +355,10 @@ export const createClassicChecker = (
         ? undefined
         : toTypePredicate(predicate as ClassicTypePredicate)
     },
-    getBaseTypes: (type) => toTypes(classic('getBaseTypes')(fromType(type))),
+    getBaseTypes: (type) => {
+      const classicType = fromType(type)
+      return classicType.isClassOrInterface() ? toTypes(classic('getBaseTypes')(classicType)) : []
+    },
     getApparentType: (type) => toType(classic('getApparentType')(fromType(type)) as ClassicType),
     getBaseTypeOfLiteralType: (type) =>
       toType(classic('getBaseTypeOfLiteralType')(fromType(type)) as ClassicType),
