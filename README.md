@@ -61,6 +61,20 @@ const { fileNames, options } = api.parseJsonConfigFileContent(
 )
 ```
 
+### Finding projects
+
+`api.bridge` has two methods that TypeScript 7.1 does not offer. `findConfigFile` finds the nearest tsconfig for a file or directory, and `parseConfigFileWithReferences` parses a tsconfig with all the projects it references, in the order `tsc --build` builds them.
+
+```ts
+const configFile = api.bridge.findConfigFile('packages/app/src/index.ts')!
+for (const project of api.bridge.parseConfigFileWithReferences(configFile)) {
+  using program = api.createProgram(project.fileNames, { ...project.options, noEmit: true })
+  console.log(project.configFileName, program.getSemanticDiagnostics().length)
+}
+```
+
+Options of a config keep its defaults when you replace some of them in a copy, as above.
+
 ### Approximations
 
 When an older TypeScript cannot take an option, the bridge uses the closest value it has and records it. Entries of `lib` are replaced one by one, and left out when nothing comes close. Nothing is approximated silently. Options the installed TypeScript does not know are dropped and recorded with `applied: undefined`. Options that TypeScript 7 removed, such as `baseUrl` or `esModuleInterop: false`, are recorded the same way but still passed on, so TypeScript reports its own error for them.

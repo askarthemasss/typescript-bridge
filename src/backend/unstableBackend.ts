@@ -6,12 +6,12 @@ import type { ForeignNode } from '../ast/createForeignAst'
 import { createUnstableAst, type UnstableAstModule } from '../ast/unstableAst'
 import { type CheckerMethod, type Project, UnavailableError } from '../checker'
 import type { CompilerOptions } from '../compilerOptions'
+import { configError } from '../configError'
 import { configFileFields } from '../configFileFields'
 import { createApiHelpers } from '../createApiHelpers'
 import type { Diagnostic } from '../diagnostic'
 import { createDisposeGuard } from '../disposeGuard'
 import { disposeSymbol } from '../disposeSymbol'
-import { DiagnosticCategory } from '../enums'
 import { guardChecker } from '../guardChecker'
 import { hasCaseSensitiveFileNames } from '../hasCaseSensitiveFileNames'
 import { lazy } from '../lazy'
@@ -97,13 +97,6 @@ const virtualConfigArtifacts = [
 // The root value of a '{0}' file must be an object.
 const rootNotAnObject = 5092
 
-const configError = (code: number, text: string): Diagnostic => ({
-  pos: -1,
-  end: -1,
-  code,
-  category: DiagnosticCategory.Error,
-  text,
-})
 const circularityError = (chain: readonly string[]) =>
   configError(18000, `Circularity detected while resolving configuration: ${chain.join(' -> ')}`)
 const unreadableFileError = (fileName: string) =>

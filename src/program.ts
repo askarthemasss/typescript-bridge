@@ -93,3 +93,6 @@ export type ParsedCommandLine = {
   projectReferences?: readonly ProjectReference[] | undefined
   typeAcquisition?: TypeAcquisition | undefined
 }
+
+/** A parsed tsconfig together with its absolute file name. */
+export type ConfiguredProject = ParsedCommandLine & { configFileName: string }
