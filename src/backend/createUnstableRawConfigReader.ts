@@ -1,18 +1,9 @@
-import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, relative, sep } from 'node:path'
-import { parse } from 'jsonc-parser'
+import { parseConfigText } from '../parseConfigText'
 
 type RawConfig = Record<string, unknown>
 
 const inheritedPathLists = ['files', 'include', 'exclude'] as const
-
-const readJson = (fileName: string): RawConfig | undefined => {
-  const text = readFileSync(fileName, 'utf8').replace(/^\uFEFF/, '')
-  const json: unknown = parse(text, [], { allowTrailingComma: true })
-  return typeof json === 'object' && json !== null && !Array.isArray(json)
-    ? (json as RawConfig)
-    : undefined
-}
 
 const relativeTo = (directory: string, path: unknown) =>
   typeof path !== 'string' || directory === '' || isAbsolute(path) || /^\$\{configDir\}/i.test(path)
@@ -29,12 +20,13 @@ const relativeTo = (directory: string, path: unknown) =>
  */
 export const createUnstableRawConfigReader = (
   resolveExtended: (specifier: string, directory: string) => string | undefined,
+  readText: (fileName: string) => string,
 ) => {
   type Result = { raw: RawConfig | undefined; circularity: readonly string[] | undefined }
   const read = (configFileName: string, extendedBy: readonly string[]): Result => {
     const chain = [...extendedBy, configFileName]
     if (extendedBy.includes(configFileName)) return { raw: undefined, circularity: chain }
-    const own = readJson(configFileName)
+    const own = parseConfigText(readText(configFileName)).config
     if (own === undefined) return { raw: undefined, circularity: undefined }
     const directory = dirname(configFileName)
     const bases = [own.extends].flat().flatMap((specifier) => {

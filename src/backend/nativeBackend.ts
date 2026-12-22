@@ -2,14 +2,19 @@ import type { Capability } from '../capability'
 import type { Project } from '../checker'
 import type { CompilerOptions } from '../compilerOptions'
 import type { ConfigJson } from '../configJson'
-import type { Diagnostic } from '../diagnostic'
 import { createDisposeGuard } from '../disposeGuard'
 import { disposeSymbol } from '../disposeSymbol'
 import { guardChecker } from '../guardChecker'
 import { lazy } from '../lazy'
 import { optionsNamedIn, removedOptionCodes, unknownOptionCodes } from '../optionsNamedIn'
 import { type DefaultsMode, markFromConfigFile, prepareConfigJson } from '../prepareConfigJson'
-import type { DocumentIdentifier, ParsedCommandLine, Program } from '../program'
+import type {
+  DocumentIdentifier,
+  JsonConfigFileLocation,
+  ParsedCommandLine,
+  Program,
+  ReadConfigFileResponse,
+} from '../program'
 import { unhonoredApproximations } from '../unhonoredApproximations'
 
 /** The members of `typescript/sync` (TypeScript 7.1 and later) that the native backend uses. */
@@ -21,8 +26,11 @@ export type NativeTypeScript = {
     parseConfigFile: (file: DocumentIdentifier) => ParsedCommandLine
     parseJsonConfigFileContent: (
       json: unknown,
-      options: { configDirectory: string },
-    ) => { errors: readonly Diagnostic[] }
+      options: JsonConfigFileLocation,
+    ) => ParsedCommandLine
+    readConfigFile: (file: DocumentIdentifier) => ReadConfigFileResponse
+    parseConfigFileTextToJson: (fileName: string, jsonText: string) => ReadConfigFileResponse
+    parseCommandLine: (commandLine: readonly string[]) => ParsedCommandLine
     close: () => void
   }
 }
@@ -114,12 +122,21 @@ export const createNativeBackend = (ts: NativeTypeScript, currentDirectory: stri
     }
   }
 
+  const withMarkedOptions = (parsed: ParsedCommandLine): ParsedCommandLine => ({
+    ...parsed,
+    options: markFromConfigFile(parsed.options),
+  })
+
   return {
     createProgram,
-    parseConfigFile: (file: DocumentIdentifier): ParsedCommandLine => {
-      const parsed = api.parseConfigFile(file)
-      return { ...parsed, options: markFromConfigFile(parsed.options) }
-    },
+    parseConfigFile: (file: DocumentIdentifier) => withMarkedOptions(api.parseConfigFile(file)),
+    readConfigFile: (file: DocumentIdentifier) => api.readConfigFile(file),
+    parseConfigFileTextToJson: (fileName: string, jsonText: string) =>
+      api.parseConfigFileTextToJson(fileName, jsonText),
+    parseJsonConfigFileContent: (json: unknown, options: JsonConfigFileLocation) =>
+      withMarkedOptions(api.parseJsonConfigFileContent(json, options)),
+    parseCommandLine: (commandLine: readonly string[]) =>
+      withMarkedOptions(api.parseCommandLine(commandLine)),
     checkerCapability: (): Capability => 'native',
     close: () => {
       for (const program of livePrograms) program.dispose()

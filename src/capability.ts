@@ -13,6 +13,10 @@ export type Capability = 'native' | 'emulated' | 'unavailable'
 const programFeatures = [
   'createProgram',
   'parseConfigFile',
+  'readConfigFile',
+  'parseConfigFileTextToJson',
+  'parseJsonConfigFileContent',
+  'parseCommandLine',
   'syntacticDiagnostics',
   'semanticDiagnostics',
   'suggestionDiagnostics',
@@ -39,6 +43,10 @@ const classicCapability = (feature: ProgramFeature): Capability => {
   switch (feature) {
     case 'createProgram':
     case 'parseConfigFile':
+    case 'readConfigFile':
+    case 'parseConfigFileTextToJson':
+    case 'parseJsonConfigFileContent':
+    case 'parseCommandLine':
     case 'syntacticDiagnostics':
     case 'semanticDiagnostics':
     case 'suggestionDiagnostics':
@@ -63,7 +71,13 @@ const unstableCapability = (feature: ProgramFeature): Capability => {
     case 'configFileParsingDiagnostics':
     // 7.0 parses without errors; they are read from the project opened from the file.
     case 'parseConfigFile':
+    // 7.0 only parses files, so the JSON is parsed here or given to it as an in-memory file.
+    case 'readConfigFile':
+    case 'parseConfigFileTextToJson':
+    case 'parseJsonConfigFileContent':
       return 'emulated'
+    case 'parseCommandLine':
+      return 'unavailable'
     case 'syntacticDiagnostics':
     case 'semanticDiagnostics':
     case 'suggestionDiagnostics':

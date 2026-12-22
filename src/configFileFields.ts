@@ -50,11 +50,12 @@ const typeAcquisitionOf = (value: unknown, configFileName: string): TypeAcquisit
 /**
  * The fields of `ParsedCommandLine` next to the files and options, read from the raw JSON of
  * a tsconfig. Invalid values are left out, as TypeScript 7.1 does; classic TypeScript fills in
- * defaults or passes some of them on.
+ * defaults or passes some of them on. An empty `raw` is left out too.
  */
 export const configFileFields = (raw: unknown, configFileName: string) => {
   const config = isObject(raw) ? raw : {}
   return {
+    raw: Object.keys(config).length === 0 ? undefined : config,
     compileOnSave: config.compileOnSave === true,
     projectReferences: projectReferencesOf(config.references, configFileName),
     typeAcquisition: typeAcquisitionOf(config.typeAcquisition, configFileName),

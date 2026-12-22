@@ -2,7 +2,13 @@ import { type APIOptions, type Bridge, API as SyncAPI } from './api'
 import { type Checker, checkerMethods } from './checker'
 import type { CompilerOptions } from './compilerOptions'
 import { lazy } from './lazy'
-import type { DocumentIdentifier, ParsedCommandLine, Program } from './program'
+import type {
+  DocumentIdentifier,
+  JsonConfigFileLocation,
+  ParsedCommandLine,
+  Program,
+  ReadConfigFileResponse,
+} from './program'
 
 // Node.js before 18.18 has no `Symbol.asyncDispose`; see disposeSymbol.ts.
 const asyncDisposeSymbol: typeof Symbol.asyncDispose =
@@ -152,6 +158,29 @@ export class API {
 
   async parseConfigFile(file: DocumentIdentifier): Promise<ParsedCommandLine> {
     return this.api.parseConfigFile(file)
+  }
+
+  async readConfigFile(file: DocumentIdentifier): Promise<ReadConfigFileResponse> {
+    return this.api.readConfigFile(file)
+  }
+
+  async parseConfigFileTextToJson(
+    fileName: string,
+    jsonText: string,
+  ): Promise<ReadConfigFileResponse> {
+    return this.api.parseConfigFileTextToJson(fileName, jsonText)
+  }
+
+  async parseJsonConfigFileContent(
+    json: unknown,
+    options: JsonConfigFileLocation,
+  ): Promise<ParsedCommandLine> {
+    return this.api.parseJsonConfigFileContent(json, options)
+  }
+
+  /** @throws {UnavailableError} On TypeScript 7.0, whose API has no counterpart. */
+  async parseCommandLine(commandLine: readonly string[]): Promise<ParsedCommandLine> {
+    return this.api.parseCommandLine(commandLine)
   }
 
   async close() {

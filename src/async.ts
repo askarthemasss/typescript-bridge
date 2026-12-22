@@ -36,8 +36,10 @@ export {
 export type { DefaultsMode } from './prepareConfigJson'
 export type {
   DocumentIdentifier,
+  JsonConfigFileLocation,
   ParsedCommandLine,
   ProjectReference,
+  ReadConfigFileResponse,
   TypeAcquisition,
 } from './program'
 export { CheckFlags } from './typescript71/enums/checkFlags.js'

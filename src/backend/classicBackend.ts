@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import { absolutizePaths } from '../absolutizePaths'
 import { adaptConfigJson, type OptionSupport } from '../adaptConfigJson'
 import type { Approximation } from '../approximation'
@@ -14,7 +15,13 @@ import { guardChecker } from '../guardChecker'
 import { lazy } from '../lazy'
 import { locateDiagnostics } from '../locateDiagnostics'
 import { type DefaultsMode, markFromConfigFile, prepareConfigJson } from '../prepareConfigJson'
-import type { DocumentIdentifier, ParsedCommandLine, Program } from '../program'
+import type {
+  DocumentIdentifier,
+  JsonConfigFileLocation,
+  ParsedCommandLine,
+  Program,
+  ReadConfigFileResponse,
+} from '../program'
 import { toFileName } from '../toFileName'
 import { withoutUndefined } from '../withoutUndefined'
 import { classicCheckerCapability, createClassicChecker } from './classicChecker'
@@ -23,6 +30,7 @@ import type {
   ClassicDiagnostic,
   ClassicMessageChain,
   ClassicProgram,
+  ClassicReadConfigFileResult,
   ClassicSourceFile,
   ClassicTypeScript,
 } from './classicTypeScript'
@@ -338,14 +346,93 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
       fileNames: parsed.fileNames,
       options: markFromConfigFile(fromClassicOptions(parsed.options)),
       errors: fromClassicDiagnostics(parsed.errors),
-      raw: parsed.raw,
       ...configFileFields(parsed.raw, configFileName),
     })
+  }
+
+  const toReadConfigFileResponse = ({
+    config,
+    error,
+  }: ClassicReadConfigFileResult): ReadConfigFileResponse =>
+    withoutUndefined({
+      config: config ?? {},
+      error: error && fromClassicDiagnostics([error])[0],
+    })
+
+  const parseJsonConfigFileContent = (
+    json: unknown,
+    { configFileName, configDirectory }: JsonConfigFileLocation,
+  ): ParsedCommandLine => {
+    const namedFile =
+      configFileName === undefined ? undefined : toFileName(configFileName, currentDirectory)
+    const directory =
+      namedFile === undefined
+        ? toFileName(configDirectory as string, currentDirectory)
+        : dirname(namedFile)
+    // The function that takes JSON writes `compileOnSave` into it, and so never inherits it.
+    // The one that takes a parsed file does neither.
+    const sourceFile = ts.parseJsonText(
+      namedFile ?? `${directory}/tsconfig.json`,
+      JSON.stringify(json ?? {}),
+    )
+    const parsed = ts.parseJsonSourceFileConfigFileContent(
+      sourceFile,
+      ts.sys,
+      directory,
+      undefined,
+      namedFile,
+    )
+    const errors = parsed.errors.map((error) =>
+      error.file === sourceFile
+        ? { ...error, file: undefined, start: undefined, length: undefined }
+        : error,
+    )
+    return withoutUndefined({
+      fileNames: parsed.fileNames,
+      options: markFromConfigFile(fromClassicOptions(parsed.options)),
+      errors: fromClassicDiagnostics(errors),
+      ...configFileFields(parsed.raw, sourceFile.fileName),
+    })
+  }
+
+  const parseCommandLine = (commandLine: readonly string[]): ParsedCommandLine => {
+    const { fileNames, options, errors } = ts.parseCommandLine(commandLine, (fileName) =>
+      ts.sys.readFile(toFileName(fileName, currentDirectory)),
+    )
+    const absolute = (path: unknown) =>
+      typeof path === 'string' ? toFileName(path, currentDirectory) : path
+    // Classic TypeScript leaves paths as they were typed; 7.1 makes them absolute.
+    const withAbsolutePaths = Object.fromEntries(
+      Object.entries(options).flatMap(([option, value]) => {
+        // An option without its value, which is among the errors.
+        if (value === '' || Number.isNaN(value)) return []
+        const declaration = declarations.get(option)
+        if (declaration?.isFilePath) return [[option, absolute(value)]]
+        return declaration?.element?.isFilePath && Array.isArray(value)
+          ? [[option, value.map(absolute)]]
+          : [[option, value]]
+      }),
+    )
+    return {
+      fileNames: fileNames.map((fileName) => toFileName(fileName, currentDirectory)),
+      options: markFromConfigFile(fromClassicOptions(withAbsolutePaths)),
+      errors: fromClassicDiagnostics(errors),
+    }
   }
 
   return {
     createProgram,
     parseConfigFile,
+    readConfigFile: (file: DocumentIdentifier) =>
+      toReadConfigFileResponse(
+        ts.readConfigFile(toFileName(file, currentDirectory), ts.sys.readFile),
+      ),
+    parseConfigFileTextToJson: (fileName: string, jsonText: string) =>
+      toReadConfigFileResponse(
+        ts.parseConfigFileTextToJson(toFileName(fileName, currentDirectory), jsonText),
+      ),
+    parseJsonConfigFileContent,
+    parseCommandLine,
     checkerCapability: (method: CheckerMethod) => classicCheckerCapability(probeChecker(), method),
     close: () => {
       for (const program of livePrograms) program.dispose()

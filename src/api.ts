@@ -5,7 +5,13 @@ import type { CompilerOptions } from './compilerOptions'
 import { createDisposeGuard } from './disposeGuard'
 import { disposeSymbol } from './disposeSymbol'
 import type { DefaultsMode } from './prepareConfigJson'
-import type { DocumentIdentifier, ParsedCommandLine, Program } from './program'
+import type {
+  DocumentIdentifier,
+  JsonConfigFileLocation,
+  ParsedCommandLine,
+  Program,
+  ReadConfigFileResponse,
+} from './program'
 import { toFileName } from './toFileName'
 
 export type APIOptions = {
@@ -112,6 +118,48 @@ export class API {
   parseConfigFile(file: DocumentIdentifier): ParsedCommandLine {
     this.guard.ensureAlive()
     return this.backend.parseConfigFile(file)
+  }
+
+  /**
+   * Reads the JSON of a tsconfig file without interpreting it. A file that cannot be read
+   * gives an `error` instead of throwing.
+   */
+  readConfigFile(file: DocumentIdentifier): ReadConfigFileResponse {
+    this.guard.ensureAlive()
+    return this.backend.readConfigFile(file)
+  }
+
+  /** Parses tsconfig text, which may have comments and trailing commas, without interpreting it. */
+  parseConfigFileTextToJson(fileName: string, jsonText: string): ReadConfigFileResponse {
+    this.guard.ensureAlive()
+    return this.backend.parseConfigFileTextToJson(fileName, jsonText)
+  }
+
+  /**
+   * Interprets the JSON of a tsconfig as `parseConfigFile` does with a file, including
+   * `extends` and the search for files.
+   *
+   * @example
+   * const { config } = api.readConfigFile('tsconfig.json')
+   * const parsed = api.parseJsonConfigFileContent(
+   *   { ...config, include: ['src'] },
+   *   { configFileName: 'tsconfig.json' },
+   * )
+   */
+  parseJsonConfigFileContent(json: unknown, options: JsonConfigFileLocation): ParsedCommandLine {
+    this.guard.ensureAlive()
+    return this.backend.parseJsonConfigFileContent(json, options)
+  }
+
+  /**
+   * Parses `tsc` command line arguments. The options keep the defaults of the installed
+   * TypeScript, like those of `parseConfigFile`.
+   *
+   * @throws {UnavailableError} On TypeScript 7.0, whose API has no counterpart.
+   */
+  parseCommandLine(commandLine: readonly string[]): ParsedCommandLine {
+    this.guard.ensureAlive()
+    return this.backend.parseCommandLine(commandLine)
   }
 
   /**

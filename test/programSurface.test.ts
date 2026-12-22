@@ -86,8 +86,9 @@ describe.each(versions)('capability on TypeScript %s', (version) => {
       const capability = api.bridge.capability(feature)
       expect(['native', 'emulated', 'unavailable'], feature).toContain(capability)
       if (!feature.startsWith('checker.')) {
-        // Program features have no unavailable fallback; the Program tests call each of them.
-        expect(capability, feature).not.toBe('unavailable')
+        // The tests of the program and config functions call each of the other features.
+        const isMissing = version === '7.0' && feature === 'parseCommandLine'
+        expect(capability === 'unavailable', feature).toBe(isMissing)
         continue
       }
       // Called without arguments, an available method fails, if at all, for another reason.
