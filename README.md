@@ -108,7 +108,7 @@ import schema from 'typescript-bridge/schemas/tsconfig.schema.json' with { type:
 - Node.js >= 16.20 (TypeScript 7 backends need Node.js 20.19, 22.12 or later)
 - TypeScript `>=4.9 <7 || ~7.0 || >=7.1 <8` (peer dependency): the classic API of 4.9 to 6.x, 7.0, and 7.1 and later
 
-The samples use `using` declarations, which need TypeScript 5.2 or later. With an older TypeScript, call `program.dispose()` and `api.close()` in a `finally` block instead. The type declarations compile on TypeScript 4.9 and later.
+The samples use `using` declarations, which need TypeScript 5.2 or later. With an older TypeScript, call `program.dispose()` and `api.close()` in a `finally` block instead. The type declarations compile on TypeScript 4.9 and later, with any `target`. From TypeScript 5.2 on they use `Symbol.dispose`, as TypeScript 7.1's own do, so `lib` needs `esnext.disposable` (or `esnext`) unless `@types/node` is installed.
 
 Only stable releases are supported. A prerelease (beta, RC or nightly) of a version in that range still runs on the backend of its line, but npm does not match it against the peer range, so installing one needs `--legacy-peer-deps` or an `overrides` entry.
 

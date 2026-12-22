@@ -34,20 +34,22 @@ jobs:
   # The package supports older Node.js than the toolchain does, so it is built on a
   # current release and the built files run on the oldest supported ones.
   compat:
+    # Required checks match job names, so the name leaves out the TypeScript list.
+    name: compat (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
           - node-version: 16.20.0
-            typescript: typescript-4.9 typescript-5.9 typescript-6.0
+            typescript: typescript-4.9 typescript-5.0 typescript-5.9 typescript-6.0
           - node-version: 18
-            typescript: typescript-4.9 typescript-5.9 typescript-6.0
+            typescript: typescript-4.9 typescript-5.0 typescript-5.9 typescript-6.0
           # TypeScript 7 loads its ES module API with require(esm).
           - node-version: 20.19.0
-            typescript: typescript-4.9 typescript-5.9 typescript-6.0 typescript-7.0 typescript-7.1
+            typescript: typescript-4.9 typescript-5.0 typescript-5.9 typescript-6.0 typescript-7.0 typescript-7.1
           - node-version: 22.12.0
-            typescript: typescript-4.9 typescript-5.9 typescript-6.0 typescript-7.0 typescript-7.1
+            typescript: typescript-4.9 typescript-5.0 typescript-5.9 typescript-6.0 typescript-7.0 typescript-7.1
     steps:
       - uses: actions/checkout@v7
         with:
@@ -60,3 +62,22 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
       - run: node scripts/smoke-dist.cjs ${{ matrix.typescript }}
+
+  # Installs the packed tarball into a new project and uses it as a consumer does: through
+  # `exports` in both module formats, and with its declarations type-checked.
+  tarball:
+    name: tarball (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install
+        with:
+          node-version: 24
+      - run: npm run build
+      - run: npm run smoke:tarball -- 4.9 5.9 7.1

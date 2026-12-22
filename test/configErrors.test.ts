@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import { API } from '../src/sync'
 
-const versions = ['4.9', '5.9', '6.0', '7.0', '7.1'] as const
+const versions = ['4.9', '5.0', '5.9', '6.0', '7.0', '7.1'] as const
 type Version = (typeof versions)[number]
 
 const project = mkdtempSync(join(tmpdir(), 'typescript-bridge-config-'))
