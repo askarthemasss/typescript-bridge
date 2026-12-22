@@ -25,9 +25,16 @@ export type BackendInfo = {
 
 /** Thrown when the installed TypeScript is outside the supported peer range `>=4.9 <8`. */
 export class UnsupportedTypeScriptError extends Error {
+  /** The detected version of the installed package. */
+  readonly version: string
+  /** The requested module specifier, such as `typescript` or an alias. */
+  readonly specifier: string
+
   constructor(version: string, specifier: string) {
     super(`typescript-bridge supports TypeScript >=4.9 <8, but '${specifier}' is ${version}.`)
     this.name = 'UnsupportedTypeScriptError'
+    this.version = version
+    this.specifier = specifier
   }
 }
 
