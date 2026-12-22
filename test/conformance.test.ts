@@ -228,6 +228,52 @@ describe('approximations', () => {
     expect(api.bridge.approximationsOf(program)).toEqual([])
   })
 
+  // Options TypeScript 7 still parses but no longer honors.
+  const removedOptions = { esModuleInterop: false, baseUrl: '.', downlevelIteration: true }
+
+  it.each(['7.0', '7.1'] as const)(
+    'lists options that TypeScript %s removed, and keeps its own errors for them',
+    (version) => {
+      using api = openAPI(version)
+      using program = api.createProgram(['a.ts'], removedOptions)
+      const explicit = api.bridge
+        .approximationsOf(program)
+        .filter(({ source }) => source === 'explicit')
+      expect(explicit).toEqual(
+        Object.entries(removedOptions).map(([option, requested]) => ({
+          option,
+          source: 'explicit',
+          requested,
+          applied: undefined,
+        })),
+      )
+      const codes = program.getProgramDiagnostics().map(({ code }) => code)
+      // 5102: option removed, 5108: option value removed.
+      expect(codes).toEqual(expect.arrayContaining([5102, 5108]))
+    },
+  )
+
+  it.each(versions)('throws for an unknown option in error mode on TypeScript %s', (version) => {
+    using api = openAPI(version, { approximation: 'error' })
+    // 7.1 suggests `strict` for it, which must not count `strict` as unknown too.
+    const options = { strict: true, strictt: true } as CompilerOptions
+    expect(() => api.createProgram(['a.ts'], options)).toThrow(
+      expect.objectContaining({
+        approximations: [
+          { option: 'strictt', source: 'explicit', requested: true, applied: undefined },
+        ],
+      }),
+    )
+  })
+
+  it.each(['7.0', '7.1'] as const)(
+    'throws for a removed option in error mode on TypeScript %s',
+    (version) => {
+      using api = openAPI(version, { approximation: 'error' })
+      expect(() => api.createProgram(['a.ts'], { baseUrl: '.' })).toThrow(ApproximationError)
+    },
+  )
+
   it('throws for an explicit option in error mode but tolerates approximated defaults', () => {
     using api = openAPI('4.9', { approximation: 'error' })
     expect(() => api.createProgram(['a.ts'], { target: ScriptTarget.ES2026 })).toThrow(
