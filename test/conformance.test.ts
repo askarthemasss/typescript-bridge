@@ -14,7 +14,7 @@ import {
 
 const fixture = fileURLToPath(new URL('fixtures/basic/', import.meta.url))
 const spansFixture = fileURLToPath(new URL('fixtures/spans/', import.meta.url))
-const versions = ['4.9', '5.9', '6.0', '7.0', '7.1'] as const
+const versions = ['4.9', '5.0', '5.9', '6.0', '7.0', '7.1'] as const
 
 const openAPI = (
   version: (typeof versions)[number],

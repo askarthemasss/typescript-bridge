@@ -143,7 +143,8 @@
     "prepublishOnly": "npm run build",
     "release:version": "node scripts/release/next-version.js",
     "test:release": "node --test scripts/release/next-version.test.js",
-    "sync:typescript-files": "node scripts/sync-typescript-files.js"
+    "sync:typescript-files": "node scripts/sync-typescript-files.js",
+    "smoke:tarball": "node scripts/smoke-tarball.mjs"
   },
   "dependencies": {
     "semver": "^7.8.6"
@@ -158,6 +159,7 @@
     "tsdown": "^0.23.11",
     "typescript": "^6.0.3",
     "typescript-4.9": "npm:typescript@~4.9.5",
+    "typescript-5.0": "npm:typescript@~5.0.4",
     "typescript-5.9": "npm:typescript@~5.9.3",
     "typescript-6.0": "npm:typescript@~6.0.3",
     "typescript-7.0": "npm:typescript@~7.0.2",
