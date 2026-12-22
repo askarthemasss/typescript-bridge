@@ -212,9 +212,10 @@ export const createClassicChecker = (
   const toType = (type: ClassicType): Type => {
     const cached = types.get(type)
     if (cached !== undefined) return cached
+    const flags = typeFlagsOf(type.flags)
     const wrapped: Type = {
       id: type.id,
-      flags: typeFlagsOf(type.flags),
+      flags,
       getSymbol: () => toOptionalSymbol(type.getSymbol()),
       getAliasSymbol: () => toOptionalSymbol(type.aliasSymbol),
       getAliasTypeArguments: () => (type.aliasTypeArguments ?? []).map(toType),
@@ -229,7 +230,7 @@ export const createClassicChecker = (
       getBaseTypes: () => type.getBaseTypes()?.map(toType),
       isUnionType: () => type.isUnion(),
       isIntersectionType: () => type.isIntersection(),
-      isLiteralType: () => type.isLiteral(),
+      isLiteralType: () => type.isLiteral() || (flags & TypeFlags.BooleanLiteral) !== 0,
       isStringLiteralType: () => type.isStringLiteral(),
       isNumberLiteralType: () => type.isNumberLiteral(),
       isTypeReference: () =>
