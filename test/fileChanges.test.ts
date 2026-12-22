@@ -23,11 +23,11 @@ describe.each(versions)('TypeScript %s', (version) => {
     write('a.ts', "import { b } from './b'\nexport const a: number = b\n")
     write('b.ts', "export const b = 'text'\n")
     using api = openAPI()
-    using before = api.createProgram(['a.ts'], {})
+    using before = api.createProgram(['a.ts'], { skipLibCheck: true })
     expect(semanticCodes(before)).toEqual([2322])
 
     write('b.ts', 'export const b = 1\n')
-    using after = api.createProgram(['a.ts'], {})
+    using after = api.createProgram(['a.ts'], { skipLibCheck: true })
     expect(semanticCodes(after)).toEqual([])
     expect(after.getSourceFile('b.ts')?.text).toBe('export const b = 1\n')
     expect(semanticCodes(before)).toEqual([2322])
@@ -37,12 +37,12 @@ describe.each(versions)('TypeScript %s', (version) => {
   it('reads a file changed after the only program was disposed', () => {
     write('a.ts', "export const a: number = 'text'\n")
     using api = openAPI()
-    const before = api.createProgram(['a.ts'], {})
+    const before = api.createProgram(['a.ts'], { skipLibCheck: true })
     expect(semanticCodes(before)).toEqual([2322])
     before.dispose()
 
     write('a.ts', 'export const a: number = 1\n')
-    using after = api.createProgram(['a.ts'], {})
+    using after = api.createProgram(['a.ts'], { skipLibCheck: true })
     expect(semanticCodes(after)).toEqual([])
   })
 

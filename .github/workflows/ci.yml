@@ -71,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -80,4 +80,4 @@ jobs:
         with:
           node-version: 24
       - run: npm run build
-      - run: npm run smoke:tarball -- 4.9 5.9 7.1
+      - run: npm run smoke:tarball -- 4.9 5.0 5.1 5.2 5.9 6.0 7.0 7.1
