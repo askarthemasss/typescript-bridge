@@ -59,6 +59,7 @@ const describeFixture = (version: Version) => {
           const stringIndex = type.getStringIndexType()
           return stringIndex && checker.typeToString(stringIndex)
         })(),
+        baseTypes: checker.getBaseTypes(type).map((base) => checker.typeToString(base)),
         isArray: checker.isArrayType(type),
         isTuple: checker.isTupleType(type),
         nonNullable: checker.typeToString(checker.getNonNullableType(type)),

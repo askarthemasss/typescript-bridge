@@ -34,3 +34,6 @@ const green = Color.Green
 const optional: string | undefined = undefined
 const joined = join('a', 'b')
 export { boxed, counter, green, joined, literal, optional, pair }
+
+export class Base {}
+export class Derived extends Base {}
