@@ -14,6 +14,7 @@ import {
 
 const fixture = fileURLToPath(new URL('fixtures/basic/', import.meta.url))
 const spansFixture = fileURLToPath(new URL('fixtures/spans/', import.meta.url))
+const moduleFixture = fileURLToPath(new URL('fixtures/module/', import.meta.url))
 const versions = ['4.9', '5.0', '5.9', '6.0', '7.0', '7.1'] as const
 
 const openAPI = (
@@ -195,7 +196,82 @@ describe.each(versions)('TypeScript %s', (version) => {
   })
 })
 
+describe('module default', () => {
+  const targets = {
+    ES2015: ScriptTarget.ES2015,
+    ES2020: ScriptTarget.ES2020,
+    ES2022: ScriptTarget.ES2022,
+    ESNext: ScriptTarget.ESNext,
+  }
+  // Each statement is an error only with some module kinds: `import.meta` below es2020,
+  // `await` below es2022, `import()` with es2015.
+  const answersOn = (version: (typeof versions)[number]) => {
+    using api = new API({ cwd: moduleFixture, typescript: `typescript-${version}` })
+    return Object.entries(targets).map(([name, target]) => {
+      using program = api.createProgram(['main.ts'], { target })
+      return {
+        name,
+        module: program.getCompilerOptions().module,
+        codes: program.getSemanticDiagnostics().map(({ code }) => code),
+      }
+    })
+  }
+
+  it('gets a reference with every kind of error from TypeScript 7.1', () => {
+    expect(answersOn('7.1').map(({ codes }) => codes)).toEqual([[1343, 1378, 1323], [1378], [], []])
+  })
+
+  it.each(versions)('follows the target on TypeScript %s as on 7.1', (version) => {
+    expect(answersOn(version)).toEqual(answersOn('7.1'))
+    expect(answersOn(version).map(({ module }) => module)).toEqual([
+      ModuleKind.ES2015,
+      ModuleKind.ES2020,
+      ModuleKind.ES2022,
+      ModuleKind.ESNext,
+    ])
+  })
+
+  it.each(versions.filter((version) => version !== '4.9' && version !== '5.0'))(
+    'accepts import attributes with target ESNext on TypeScript %s',
+    (version) => {
+      using api = new API({ cwd: moduleFixture, typescript: `typescript-${version}` })
+      using program = api.createProgram(['attributes.ts'], {
+        target: ScriptTarget.ESNext,
+        resolveJsonModule: true,
+      })
+      expect(program.getSemanticDiagnostics()).toEqual([])
+    },
+  )
+})
+
 describe('approximations', () => {
+  it.each([
+    ['4.9', ['es2022', 'dom']],
+    ['5.0', ['es2023', 'dom']],
+    ['5.9', ['es2024', 'dom']],
+    ['6.0', ['es2025', 'dom']],
+    ['7.0', ['es2025', 'dom']],
+  ] as const)('replaces a lib that TypeScript %s lacks with %j', (version, applied) => {
+    using api = openAPI(version)
+    using program = api.createProgram(['a.ts'], { lib: ['es2026', 'dom'] })
+    expect(api.bridge.approximationsOf(program)).toContainEqual({
+      option: 'lib',
+      source: 'explicit',
+      requested: ['es2026', 'dom'],
+      applied,
+    })
+    expect(program.getProgramDiagnostics()).toEqual([])
+    expect(program.getSourceFileNames()).toContainEqual(expect.stringContaining('lib.dom.d.ts'))
+    using strictApi = openAPI(version, { approximation: 'error' })
+    expect(() => strictApi.createProgram(['a.ts'], { lib: ['es2026'] })).toThrow(ApproximationError)
+  })
+
+  it('takes every lib natively on TypeScript 7.1', () => {
+    using api = openAPI('7.1')
+    using program = api.createProgram(['a.ts'], { lib: ['es2026', 'dom'] })
+    expect(api.bridge.approximationsOf(program)).toEqual([])
+  })
+
   it('lists every 7.1 default that TypeScript 4.9 cannot take', () => {
     using api = openAPI('4.9')
     using program = api.createProgram(['a.ts'], {})

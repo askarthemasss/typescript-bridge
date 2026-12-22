@@ -6,7 +6,6 @@ import type { Diagnostic } from '../diagnostic'
 import { createDisposeGuard } from '../disposeGuard'
 import { disposeSymbol } from '../disposeSymbol'
 import { guardChecker } from '../guardChecker'
-import { latestDefaults } from '../latestDefaults'
 import { lazy } from '../lazy'
 import { optionsNamedIn, removedOptionCodes, unknownOptionCodes } from '../optionsNamedIn'
 import { type DefaultsMode, markFromConfigFile, prepareConfigJson } from '../prepareConfigJson'
@@ -57,7 +56,8 @@ export const createNativeBackend = (ts: NativeTypeScript, currentDirectory: stri
     defaults: DefaultsMode | undefined,
   ) => {
     // Also rejects invalid enum values the way the other backends do; 7.1 panics on them.
-    const { json, defaultKeys } = prepareConfigJson(options, defaults)
+    const prepared = prepareConfigJson(options, defaults)
+    const { json, defaultKeys } = prepared
     // Set by parseConfigFile, never written in a tsconfig, so its parser calls them unknown.
     const { configFilePath: _config, pathsBasePath: _paths, ...checkedJson } = json
     learnOptions(checkedJson)
@@ -65,11 +65,8 @@ export const createNativeBackend = (ts: NativeTypeScript, currentDirectory: stri
     // A spread copy keeps the symbol that marks options from parseConfigFile.
     const knownOptionsOnly: CompilerOptions = { ...options }
     for (const option of unknown) delete (knownOptionsOnly as Record<string, unknown>)[option]
-    const filledDefaults = Object.fromEntries(
-      Object.entries(latestDefaults).filter(([option]) => defaultKeys.has(option)),
-    )
     const native = api.createProgram(rootFiles, knownOptionsOnly)
-    const compiledOptions: CompilerOptions = { ...filledDefaults, ...knownOptionsOnly }
+    const compiledOptions: CompilerOptions = { ...prepared.defaults, ...knownOptionsOnly }
     const guard = createDisposeGuard('program')
     const alive =
       <A extends unknown[], R>(method: (...args: A) => R) =>

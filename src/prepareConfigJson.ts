@@ -1,6 +1,6 @@
 import type { CompilerOptions } from './compilerOptions'
 import { type ConfigJson, toConfigJson } from './configJson'
-import { latestDefaults } from './latestDefaults'
+import { latestDefaults, latestModuleFor } from './latestDefaults'
 
 /**
  * Which defaults apply to options a caller leaves unset.
@@ -33,29 +33,37 @@ const modulesWithDerivedResolution = [
   'none',
 ]
 
-const latestDefaultsJson = toConfigJson(latestDefaults)
-
-const latestDefaultsFor = (json: ConfigJson) =>
-  Object.entries(latestDefaultsJson).filter(
-    ([option]) =>
-      !(option in json) &&
-      !(
-        option === 'moduleResolution' && modulesWithDerivedResolution.includes(String(json.module))
-      ),
+const latestDefaultsFor = (options: CompilerOptions, json: ConfigJson): CompilerOptions =>
+  Object.fromEntries(
+    Object.entries({
+      ...latestDefaults,
+      ...(options.target === undefined ? {} : { module: latestModuleFor(options.target) }),
+    }).filter(
+      ([option]) =>
+        !(option in json) &&
+        !(
+          option === 'moduleResolution' &&
+          modulesWithDerivedResolution.includes(String(json.module))
+        ),
+    ),
   )
 
 /**
  * Converts options to tsconfig spelling and, when the `latest` defaults apply, fills
- * in TypeScript 7.1's defaults for the options left unset. `defaults` overrides the
+ * in TypeScript 7.1's defaults for the options left unset. `defaultsMode` overrides the
  * automatic choice: options from `parseConfigFile` keep native defaults, all others get latest ones.
+ * The filled-in options are also returned on their own, as `defaults`.
  */
-export const prepareConfigJson = (options: CompilerOptions, defaults: DefaultsMode | undefined) => {
+export const prepareConfigJson = (
+  options: CompilerOptions,
+  defaultsMode: DefaultsMode | undefined,
+) => {
   const json = toConfigJson(options)
-  const mode = defaults ?? (isFromConfigFile(options) ? 'native' : 'latest')
-  if (mode === 'native') return { json, defaultKeys: new Set<string>() }
-  const filled = latestDefaultsFor(json)
+  const mode = defaultsMode ?? (isFromConfigFile(options) ? 'native' : 'latest')
+  const defaults = mode === 'native' ? {} : latestDefaultsFor(options, json)
   return {
-    json: { ...Object.fromEntries(filled), ...json },
-    defaultKeys: new Set(filled.map(([option]) => option)),
+    json: { ...toConfigJson(defaults), ...json },
+    defaults,
+    defaultKeys: new Set(Object.keys(defaults)),
   }
 }

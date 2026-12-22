@@ -92,7 +92,8 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
   const support: OptionSupport = {
     has: (option) => declarations.has(option),
     values: (option) => {
-      const type = declarations.get(option)?.type
+      const declaration = declarations.get(option)
+      const type = declaration?.element?.type ?? declaration?.type
       return type instanceof Map ? [...type.keys()] : undefined
     },
     // Classic TypeScript always deduplicates packages that share a package id.

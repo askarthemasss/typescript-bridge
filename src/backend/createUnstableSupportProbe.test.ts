@@ -28,6 +28,14 @@ describe('createUnstableSupportProbe', () => {
     expect(support.values('strict')).toBeUndefined()
   })
 
+  it('learns which lib names are rejected, and which substitutes are not', () => {
+    const fake = createFakeTypeScript()
+    const { probe, support } = createUnstableSupportProbe(fake.openConfigs, {})
+    probe({ lib: ['dom', 'es2026'] })
+    expect(support.values('lib')).toEqual(expect.arrayContaining(['dom', 'es2025']))
+    expect(support.values('lib')).not.toContain('es2026')
+  })
+
   it('asks about each option and value only once', () => {
     const fake = createFakeTypeScript()
     const { probe } = createUnstableSupportProbe(fake.openConfigs, {})

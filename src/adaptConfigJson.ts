@@ -4,7 +4,10 @@ import type { ConfigJson } from './configJson'
 /** What a backend accepts, in tsconfig spelling. */
 export type OptionSupport = {
   has: (option: string) => boolean
-  /** The accepted names of an enum-valued option, or `undefined` when any value is accepted. */
+  /**
+   * The accepted names of an enum-valued option, or of the elements of `lib`.
+   * `undefined` when any value is accepted.
+   */
   values: (option: string) => readonly string[] | undefined
   /**
    * Options the backend removed because their behavior is fixed, with that fixed value.
@@ -31,8 +34,8 @@ const targetOrder = [
   'esnext',
 ]
 
-// Ordered from the closest substitute to the loosest. A target falls back to the
-// newest one the backend knows instead, see `fallbacksFor`.
+// Ordered from the closest substitute to the loosest. A target or lib of a year falls
+// back to the newest one the backend knows instead, see `fallbacksFor`.
 const valueFallbacks: Record<string, Record<string, readonly string[]>> = {
   module: {
     preserve: ['esnext'],
@@ -45,20 +48,37 @@ const valueFallbacks: Record<string, Record<string, readonly string[]>> = {
   },
 }
 
-export const fallbacksFor = (option: string, value: string) =>
-  option === 'target'
-    ? targetOrder.slice(0, targetOrder.indexOf(value)).reverse()
-    : (valueFallbacks[option]?.[value] ?? [])
+const olderYears = (year: string) =>
+  targetOrder.slice(0, Math.max(targetOrder.indexOf(year), 0)).reverse()
+
+export const fallbacksFor = (option: string, value: string): readonly string[] => {
+  switch (option) {
+    case 'target':
+      return olderYears(value)
+    case 'lib': {
+      // Before a year is final, TypeScript ships its parts as `esnext` ones:
+      // `es2025.iterator` is `esnext.iterator` in 5.9.
+      const part = /^es\d+\.(.+)$/.exec(value)?.[1]
+      return part === undefined ? olderYears(value) : [`esnext.${part}`]
+    }
+    default:
+      return valueFallbacks[option]?.[value] ?? []
+  }
+}
 
 const adaptValue = (option: string, value: unknown, support: OptionSupport) => {
   const accepted = support.values(option)
-  if (accepted === undefined || typeof value !== 'string' || accepted.includes(value)) return value
-  return fallbacksFor(option, value).find((fallback) => accepted.includes(fallback))
+  if (accepted === undefined) return value
+  const adaptName = (name: string) =>
+    [name, ...fallbacksFor(option, name)].find((candidate) => accepted.includes(candidate))
+  if (typeof value === 'string') return adaptName(value)
+  if (!Array.isArray(value) || value.every((name) => accepted.includes(name))) return value
+  return [...new Set(value.map(adaptName).filter((name) => name !== undefined))]
 }
 
 /**
- * Fits tsconfig-spelled options to a backend: unknown options are dropped and enum
- * values the backend lacks are replaced by the closest one it has. Every change is
+ * Fits tsconfig-spelled options to a backend: unknown options are dropped, and enum
+ * values and libs the backend lacks are replaced by the closest one it has. Every change is
  * reported, except dropping an option set to its fixed value in `support.builtIn`.
  */
 export const adaptConfigJson = (

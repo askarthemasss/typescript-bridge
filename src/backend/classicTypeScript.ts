@@ -11,7 +11,7 @@ export type ClassicTypeScript = ClassicAstTypeScript &
   ClassicCheckerTypeScript & {
     version: string
     sys: ClassicSystem
-    optionDeclarations: readonly { name: string; type: unknown }[]
+    optionDeclarations: readonly { name: string; type: unknown; element?: { type: unknown } }[]
     ScriptTarget: Record<string, string | number>
     ModuleKind: Record<string, string | number>
     ModuleResolutionKind: Record<string, string | number>
