@@ -1,6 +1,6 @@
 {
   "name": "typescript-bridge",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Build on the newest TypeScript. Keep supporting every older one.",
   "keywords": [
     "typescript",
