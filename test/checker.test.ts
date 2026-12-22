@@ -138,3 +138,55 @@ describe('checker capability', () => {
     expect(() => checker.getAnyType()).toThrow()
   })
 })
+
+describe.each(['4.9', '5.9', '6.0', '7.0', '7.1'] as const)(
+  'source file TypeScript %s',
+  (version) => {
+    it('returns the module type for an external source file', () => {
+      using api = new API({ cwd: fixture, typescript: `typescript-${version}` })
+      using program = api.createProgram(['checker.ts'], {})
+      const sourceFile = program.getSourceFile('checker.ts')
+      if (sourceFile === undefined) throw new Error('checker.ts is not in the program.')
+      const { checker } = program.getProject()
+      const type = checker.getTypeAtLocation(sourceFile)
+      const symbol = checker.getSymbolAtLocation(sourceFile)
+      expect(symbol).toBeDefined()
+      expect(type.getSymbol()).toBe(symbol)
+      expect(
+        type
+          .getProperties()
+          .map((property) => property.name)
+          .sort(),
+      ).toEqual([
+        'Base',
+        'Color',
+        'Counter',
+        'Derived',
+        'box',
+        'boxed',
+        'counter',
+        'green',
+        'isText',
+        'join',
+        'joined',
+        'literal',
+        'numbers',
+        'optional',
+        'pair',
+      ])
+      expect(checker.typeToString(type)).toMatch(/^typeof import\(.*checker"\)$/)
+      expect(checker.getTypeAtLocation(sourceFile)).toBe(type)
+    })
+    it('returns a type for a script source file', () => {
+      using api = new API({ cwd: fixture, typescript: `typescript-${version}` })
+      using program = api.createProgram(['script.ts'], {})
+      const sourceFile = program.getSourceFile('script.ts')
+      if (sourceFile === undefined) throw new Error('script.ts is not in the program.')
+      const { checker } = program.getProject()
+      const type = checker.getTypeAtLocation(sourceFile)
+      expect(checker.typeToString(type)).toBe('any')
+      expect(type.getSymbol()).toBeUndefined()
+      expect(type.getProperties()).toEqual([])
+    })
+  },
+)
