@@ -106,11 +106,11 @@ import schema from 'typescript-bridge/schemas/tsconfig.schema.json' with { type:
 ## Requirements
 
 - Node.js >= 16.20 (TypeScript 7 backends need Node.js 20.19, 22.12 or later)
-- TypeScript `>=4.9.0-0 <7.0.0-0 || >=7.0.0-0 <7.1.0-0 || >=7.1.0-0 <8.0.0-0` (peer dependency)
+- TypeScript `>=4.9 <7 || ~7.0 || >=7.1 <8` (peer dependency): the classic API of 4.9 to 6.x, 7.0, and 7.1 and later
 
 The samples use `using` declarations, which need TypeScript 5.2 or later. With an older TypeScript, call `program.dispose()` and `api.close()` in a `finally` block instead. The type declarations compile on TypeScript 4.9 and later.
 
-Prereleases (betas, RCs and nightlies) of any version in that range run on the bridge. npm only matches prereleases of 4.9.0, 7.0.0 and 7.1.0 against the peer range, so installing another one, such as `7.2.0-beta`, needs `--legacy-peer-deps` or an `overrides` entry.
+Only stable releases are supported. A prerelease (beta, RC or nightly) of a version in that range still runs on the backend of its line, but npm does not match it against the peer range, so installing one needs `--legacy-peer-deps` or an `overrides` entry.
 
 ## Contributing
 

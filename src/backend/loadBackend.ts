@@ -31,8 +31,9 @@ export class UnsupportedTypeScriptError extends Error {
   }
 }
 
-// Prereleases (betas, RCs, nightlies) of every version in range are admitted. Without
-// `includePrerelease`, semver only matches those of the bounds themselves, such as 7.1.0-rc.
+// The peer range admits stable releases only, but a prerelease installed anyway (a beta,
+// RC or nightly) still runs on the backend of its line. Without `includePrerelease`, semver
+// would only match prereleases of the bounds themselves, such as 7.1.0-rc.
 export const backendKindOf = (version: string): BackendKind | undefined => {
   const within = (range: string) => satisfies(version, range, { includePrerelease: true })
   if (within('>=4.9.0-0 <7.0.0-0')) return 'classic'
