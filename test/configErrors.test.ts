@@ -33,7 +33,7 @@ write('sub/lib/value.ts', 'export const value = 1\n')
 write('sub/main.ts', "import { value } from '@lib/value'\nexport const text: string = value\n")
 write(
   'sub/tsconfig.json',
-  '{ "compilerOptions": { "strict": true, "paths": { "@lib/*": ["./lib/*"] } }, "files": ["main.ts"] }',
+  '{ "compilerOptions": { "strict": true, "skipLibCheck": true, "paths": { "@lib/*": ["./lib/*"] } }, "files": ["main.ts"] }',
 )
 
 write(
@@ -42,7 +42,7 @@ write(
 )
 write(
   'lib/tsconfig.json',
-  '{ "compilerOptions": { "strict": true, "lib": ["ES2022", "dom"], "types": [] }, "files": ["main.ts"] }',
+  '{ "compilerOptions": { "strict": true, "skipLibCheck": true, "lib": ["ES2022", "dom"], "types": [] }, "files": ["main.ts"] }',
 )
 
 write('base-url/src/value.ts', 'export const value = 1\n')
@@ -57,7 +57,7 @@ for (const [name, extra] of [
 ])
   write(
     `base-url/${name}`,
-    `{ "compilerOptions": { ${extra}"strict": true, "module": "esnext", "moduleResolution": "node", "baseUrl": "./src", "paths": { "@/*": ["*"] }, "types": [] }, "files": ["src/main.ts"] }`,
+    `{ "compilerOptions": { ${extra}"strict": true, "skipLibCheck": true, "module": "esnext", "moduleResolution": "node", "baseUrl": "./src", "paths": { "@/*": ["*"] }, "types": [] }, "files": ["src/main.ts"] }`,
   )
 
 const tscErrorCodes = (version: Version, args: readonly string[]) => {

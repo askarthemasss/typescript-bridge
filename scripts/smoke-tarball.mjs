@@ -1,7 +1,7 @@
 // Packs the package and uses it from a new project, as a consumer does: installs the tarball
 // with each TypeScript version given as an argument, runs it through `exports` in both module
 // formats, loads the schemas, and type-checks the declarations with skipLibCheck off.
-// Run it with `npm run smoke:tarball -- 4.9 5.9 7.1` after `npm run build`.
+// Run it with `npm run smoke:tarball -- 4.9 5.1 5.2 7.1` after `npm run build`.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -68,21 +68,26 @@ export const identifiers = (nodes: readonly Node[]) => nodes.filter(isIdentifier
 
 // node16 resolves through `exports`, node10 through `main` and `typesVersions`.
 // Without @types/node, as the README states: from 5.2 on, `Symbol.dispose` needs its lib.
-const tsconfig = (moduleResolution, version) =>
-  JSON.stringify({
+const tsconfig = (moduleResolution, version) => {
+  const [major, minor] = version.split('.').map(Number)
+  const hasDisposableLib = major > 5 || (major === 5 && minor >= 2)
+  return JSON.stringify({
     compilerOptions: {
       strict: true,
       noEmit: true,
       skipLibCheck: false,
       types: [],
-      lib: version === '4.9' ? ['es2022'] : ['es2022', 'esnext.disposable'],
+      lib: hasDisposableLib ? ['es2022', 'esnext.disposable'] : ['es2022'],
       module: moduleResolution === 'node16' ? 'node16' : 'commonjs',
       moduleResolution,
       // The lowest target the declarations support, where `#private` members would not compile.
       ...(moduleResolution === 'node16' ? {} : { target: 'es5' }),
+      // 6.0 still supports node10 and es5, but reports them as deprecated.
+      ...(major === 6 ? { ignoreDeprecations: '6.0' } : {}),
     },
     files: ['consumer.ts'],
   })
+}
 
 try {
   // npm changed the shape of `pack --json` between releases, so the tarball is found on disk.
