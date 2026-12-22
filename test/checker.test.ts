@@ -190,3 +190,27 @@ describe.each(['4.9', '5.9', '6.0', '7.0', '7.1'] as const)(
     })
   },
 )
+
+describe.each(['4.9', '5.0', '5.9', '6.0', '7.1'] as const)(
+  'literal predicates (TypeScript %s)',
+  (version) => {
+    it('recognizes boolean literals without treating boolean as a literal', () => {
+      using api = new API({ cwd: fixture, typescript: `typescript-${version}` })
+      using program = api.createProgram(['checker.ts'], {})
+      const { checker } = program.getProject()
+      expect([
+        checker.getTrueType().isLiteralType(),
+        checker.getFalseType().isLiteralType(),
+      ]).toEqual([true, true])
+      expect(checker.getBooleanType().isLiteralType()).toBe(false)
+      if (api.bridge.capability('checker.getStringLiteralType') !== 'unavailable') {
+        expect(checker.getStringLiteralType('example').isLiteralType()).toBe(true)
+      }
+      if (api.bridge.capability('checker.getNumberLiteralType') !== 'unavailable') {
+        expect(checker.getNumberLiteralType(42).isLiteralType()).toBe(true)
+      }
+      expect(checker.getStringType().isLiteralType()).toBe(false)
+      expect(checker.getNumberType().isLiteralType()).toBe(false)
+    })
+  },
+)
