@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import satisfies from 'semver/functions/satisfies.js'
 import type { UnstableAstModule } from '../ast/unstableAst'
 import { createClassicBackend } from './classicBackend'
@@ -59,12 +60,25 @@ const readPackage = (specifier: string) => {
   return { name, version }
 }
 
+const isModuleNotFound = (error: unknown) =>
+  (error as { code?: unknown }).code === 'MODULE_NOT_FOUND'
+
 // TypeScript 7 ships its API as ES modules. Loading them synchronously needs
 // require(esm), which Node.js has unflagged since 20.19 and 22.12.
-const requireEsm = (specifier: string, version: string) => {
+// `primary` marks the entry that identifies the package. Only its absence means the package
+// is not TypeScript; a missing secondary entry in a real TypeScript install is reported as such.
+const requireEsm = (specifier: string, entry: string, version: string, primary: boolean) => {
   try {
-    return requireFromBridge(specifier)
+    return requireFromBridge(entry)
   } catch (error) {
+    if (isModuleNotFound(error) && (error as Error).message.includes(`'${entry}'`)) {
+      throw new Error(
+        primary
+          ? `'${specifier}' is not a TypeScript package: it has no '${entry}' entry point.`
+          : `TypeScript ${version} has no '${entry}' entry point, which the bridge needs.`,
+        { cause: error },
+      )
+    }
     if ((error as { code?: unknown }).code === 'ERR_REQUIRE_ESM') {
       throw new Error(
         `TypeScript ${version} is an ES module API, which the synchronous bridge loads with require(esm). Use Node.js 20.19, 22.12 or later.`,
@@ -75,9 +89,23 @@ const requireEsm = (specifier: string, version: string) => {
   }
 }
 
+const readTypeScriptPackage = (specifier: string) => {
+  try {
+    return readPackage(specifier)
+  } catch (error) {
+    if (isModuleNotFound(error)) {
+      throw new Error(
+        `Cannot find the TypeScript package '${specifier}' from ${fileURLToPath(import.meta.url)}. Install typescript as a peer dependency (supported range >=4.9 <8), or pass the specifier of an installed TypeScript package.`,
+        { cause: error },
+      )
+    }
+    throw error
+  }
+}
+
 /** Resolves `specifier` from where typescript-bridge is installed, as a peer dependency is resolved. */
 export const loadBackend = (specifier: string, currentDirectory: string) => {
-  const { name, version } = readPackage(specifier)
+  const { name, version } = readTypeScriptPackage(specifier)
   const kind = backendKindOf(version)
   if (kind === undefined) throw new UnsupportedTypeScriptError(version, specifier)
   const info: BackendInfo = { kind, specifier, packageName: name, version }
@@ -94,8 +122,8 @@ export const loadBackend = (specifier: string, currentDirectory: string) => {
       return {
         info,
         ...createUnstableBackend(
-          requireEsm(`${specifier}/unstable/sync`, version) as UnstableTypeScript,
-          requireEsm(`${specifier}/unstable/ast`, version) as UnstableAstModule,
+          requireEsm(specifier, `${specifier}/unstable/sync`, version, true) as UnstableTypeScript,
+          requireEsm(specifier, `${specifier}/unstable/ast`, version, false) as UnstableAstModule,
           currentDirectory,
           version,
         ),
@@ -104,7 +132,7 @@ export const loadBackend = (specifier: string, currentDirectory: string) => {
       return {
         info,
         ...createNativeBackend(
-          requireEsm(`${specifier}/sync`, version) as NativeTypeScript,
+          requireEsm(specifier, `${specifier}/sync`, version, true) as NativeTypeScript,
           currentDirectory,
         ),
       }
