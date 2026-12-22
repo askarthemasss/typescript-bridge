@@ -12,9 +12,11 @@ import { disposeSymbol } from '../disposeSymbol'
 import { guardChecker } from '../guardChecker'
 import { lazy } from '../lazy'
 import { locateDiagnostics } from '../locateDiagnostics'
+import { optionsNamedIn, removedOptionCodes } from '../optionsNamedIn'
 import { type DefaultsMode, markFromConfigFile, prepareConfigJson } from '../prepareConfigJson'
 import type { DocumentIdentifier, ParsedCommandLine, Program } from '../program'
 import { toFileName } from '../toFileName'
+import { unhonoredApproximations } from '../unhonoredApproximations'
 import { createUnstableSupportProbe } from './createUnstableSupportProbe'
 import {
   createUnstableChecker,
@@ -268,7 +270,16 @@ export const createUnstableBackend = (
       [disposeSymbol]: dispose,
     }
     livePrograms.add(program)
-    return { program, approximations: adapted.approximations }
+    // 7.0 keeps parsing options it removed and only reports them for the program. They stay
+    // in the config, so the program reports the same errors for them as 7.1 does.
+    const removed = optionsNamedIn(native.getProgramDiagnostics(), removedOptionCodes)
+    return {
+      program,
+      approximations: [
+        ...adapted.approximations.filter(({ option }) => !removed.has(option)),
+        ...unhonoredApproximations(prepared.json, prepared.defaultKeys, removed),
+      ],
+    }
   }
 
   const parseConfigFile = (file: DocumentIdentifier): ParsedCommandLine => {

@@ -2,7 +2,8 @@
  * A compiler option the backend could not take as given.
  *
  * `applied` is the value actually passed to the backend, or `undefined` when the
- * backend has no such option and it was dropped.
+ * backend does not honor the option: it has no such option and the option was dropped,
+ * or it removed the option (TypeScript 7 removed `baseUrl`, for one) and reports an error for it.
  *
  * @example
  * // TypeScript 4.9 has no `es2026` target and no `noUncheckedSideEffectImports` option:

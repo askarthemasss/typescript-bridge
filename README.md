@@ -51,7 +51,7 @@ Options read from a tsconfig keep the installed TypeScript's own defaults, so re
 
 ### Approximations
 
-When an older TypeScript cannot take an option, the bridge uses the closest value it has and records it. Nothing is approximated silently.
+When an older TypeScript cannot take an option, the bridge uses the closest value it has and records it. Nothing is approximated silently. Options the installed TypeScript does not know are dropped and recorded with `applied: undefined`. Options that TypeScript 7 removed, such as `baseUrl` or `esModuleInterop: false`, are recorded the same way but still passed on, so TypeScript reports its own error for them.
 
 ```ts
 using program = api.createProgram(['index.ts'], {})
