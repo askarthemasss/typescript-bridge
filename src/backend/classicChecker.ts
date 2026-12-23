@@ -261,6 +261,24 @@ export const createClassicChecker = (
         ? (classic('getBaseTypes')(classicType) as readonly ClassicType[]).map(toType)
         : []
     },
+    getParentOfSymbol: (symbol) => symbol.getParent(),
+    // The classic checker has it under another name, and takes the module last.
+    getMemberInModuleExports: (symbol, name) =>
+      toOptionalSymbol(classic('tryGetMemberInModuleExports')(name, symbols.unwrap(symbol))),
+    // Undefined for a signature that is not generic.
+    getTypeArgumentsForResolvedSignature: (signature) =>
+      (
+        (classic('getTypeArgumentsForResolvedSignature')(signatures.unwrap(signature)) ??
+          []) as readonly ClassicType[]
+      ).map(toType),
+    // Classic TypeScript keeps the sign of a bigint apart from its digits.
+    getBigIntLiteralType: (value) =>
+      toType(
+        classic('getBigIntLiteralType')({
+          negative: value < 0n,
+          base10Value: String(value < 0n ? -value : value),
+        }) as ClassicType,
+      ),
     getDocumentationCommentOfSymbol: (symbol) =>
       ts.displayPartsToString(symbols.unwrap(symbol).getDocumentationComment(checker)),
   }
@@ -274,6 +292,7 @@ export const createClassicChecker = (
         type: types.unwrap,
         signature: signatures.unwrap,
         symbolFlags: toClassicSymbolFlags,
+        typeFlags: createFlagTranslator(TypeFlags, ts.TypeFlags),
         typeFormatFlags: createFlagTranslator(TypeFormatFlags, ts.TypeFormatFlags),
         symbolFormatFlags: createFlagTranslator(SymbolFormatFlags, ts.SymbolFormatFlags),
       },
@@ -294,7 +313,14 @@ export const classicCheckerCapability = (
   checker: ClassicTypeChecker,
   method: CheckerMethod,
 ): Capability => {
-  // Rendered from the symbol's documentation parts, which every version has.
-  if (method === 'getDocumentationCommentOfSymbol') return 'emulated'
-  return typeof checker[method] === 'function' ? 'native' : 'unavailable'
+  switch (method) {
+    // Rendered from the symbol's documentation parts, which every version has.
+    case 'getDocumentationCommentOfSymbol':
+    case 'getParentOfSymbol':
+      return 'emulated'
+    default: {
+      const name = method === 'getMemberInModuleExports' ? 'tryGetMemberInModuleExports' : method
+      return typeof checker[name] === 'function' ? 'native' : 'unavailable'
+    }
+  }
 }
