@@ -20,6 +20,9 @@ import { createCheckerMethods } from './createCheckerMethods'
 import { createMethodLookup } from './createMethodLookup'
 import { createWrapperPairs, type WrapperPairs } from './createWrapperPairs'
 
+/** The internal name of a #private member, such as `__#1@#p`. */
+const privateNameMangling = /^__#\d+@/
+
 type EnumObject = Readonly<Record<string, string | number>>
 
 type UnstableNodeHandle = { kind: number; path: string; resolve: () => ForeignNode | undefined }
@@ -152,7 +155,11 @@ export const createUnstableChecker = (
     'symbol',
     (symbol) => ({
       id: (symbol as unknown as { id: number }).id,
-      name: symbol.name,
+      // TypeScript 7.0 mangles #private names (`__#1@#p`) in `name` too; 7.1 and earlier do not.
+      // `escapedName` carries the same mangling only for #private names on every version.
+      name: privateNameMangling.test(symbol.escapedName)
+        ? symbol.name.replace(privateNameMangling, '')
+        : symbol.name,
       escapedName: symbol.escapedName,
       flags: symbolFlagsOf(symbol.flags),
       get declarations() {

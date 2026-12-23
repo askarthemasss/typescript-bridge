@@ -256,3 +256,60 @@ describe.each(['4.9', '5.0', '5.9', '6.0', '7.1'] as const)(
     })
   },
 )
+
+describe.each(['4.9', '5.0', '5.9', '6.0', '7.0', '7.1'] as const)(
+  'private member names (TypeScript %s)',
+  (version) => {
+    it('names a #private member by its source text, not its mangled internal name', () => {
+      const dir = mkdtempSync(join(tmpdir(), 'tsb-private-'))
+      try {
+        writeFileSync(join(dir, 'checker.ts'), 'class Private {\n  #p = 2\n}\n')
+        using api = new API({ cwd: dir, typescript: `typescript-${version}` })
+        using program = api.createProgram(['checker.ts'], {})
+        const sourceFile = program.getSourceFile('checker.ts')
+        if (sourceFile === undefined) throw new Error('checker.ts is not in the program.')
+        const { checker } = program.getProject()
+        const privateNames: Node[] = []
+        const collect = (node: Node) => {
+          if (node.kind === SyntaxKind.PrivateIdentifier) privateNames.push(node)
+          node.forEachChild(collect)
+        }
+        collect(sourceFile)
+        expect(privateNames.map((node) => node.getText(sourceFile))).toEqual(['#p'])
+        const symbol = checker.getSymbolAtLocation(privateNames[0])
+        expect(symbol?.name).toBe('#p')
+        const classSymbol = symbol?.getParent()
+        if (classSymbol === undefined) throw new Error('#p has no class symbol.')
+        const instanceType = checker.getDeclaredTypeOfSymbol(classSymbol)
+        expect(instanceType.getProperties().map((property) => property.name)).toEqual(['#p'])
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    })
+
+    it('keeps a string-literal property whose name looks mangled', () => {
+      const dir = mkdtempSync(join(tmpdir(), 'tsb-private-'))
+      try {
+        writeFileSync(join(dir, 'checker.ts'), "class Literal {\n  '__#1@x' = 1\n}\n")
+        using api = new API({ cwd: dir, typescript: `typescript-${version}` })
+        using program = api.createProgram(['checker.ts'], {})
+        const sourceFile = program.getSourceFile('checker.ts')
+        if (sourceFile === undefined) throw new Error('checker.ts is not in the program.')
+        const { checker } = program.getProject()
+        const names: Node[] = []
+        const collect = (node: Node) => {
+          if (node.kind === SyntaxKind.StringLiteral) names.push(node)
+          node.forEachChild(collect)
+        }
+        collect(sourceFile)
+        const symbol = checker.getSymbolAtLocation(names[0])
+        const classSymbol = symbol?.getParent()
+        if (classSymbol === undefined) throw new Error('the property has no class symbol.')
+        const instanceType = checker.getDeclaredTypeOfSymbol(classSymbol)
+        expect(instanceType.getProperties().map((property) => property.name)).toEqual(['__#1@x'])
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    })
+  },
+)
