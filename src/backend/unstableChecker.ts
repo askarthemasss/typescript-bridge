@@ -89,7 +89,9 @@ export type UnstableCheckerModule = {
 // Methods 7.0's checker lacks that the wrapper rebuilds from the ones it has.
 const emulatedMethods = [
   'getExportSymbolOfSymbol',
+  'getParentOfSymbol',
   'getTypeOfPropertyOfType',
+  'getIndexInfoOfType',
   'getIndexTypeOfType',
 ] as const satisfies readonly CheckerMethod[]
 
@@ -170,10 +172,12 @@ export const createUnstableChecker = (
     symbol === undefined ? undefined : toSymbol(symbol as UnstableSymbol)
   const toSymbols = (list: unknown) => (list as readonly UnstableSymbol[]).map(toSymbol)
 
-  const indexTypeOf = (type: UnstableType, keyType: unknown) =>
-    (unstable('getIndexInfosOfType')(type) as readonly UnstableIndexInfo[]).find(
+  const indexInfoOf = (type: UnstableType, kind: IndexKind) => {
+    const keyType = unstable(kind === IndexKind.String ? 'getStringType' : 'getNumberType')()
+    return (unstable('getIndexInfosOfType')(type) as readonly UnstableIndexInfo[]).find(
       (info) => info.keyType === keyType,
-    )?.valueType
+    )
+  }
 
   const types: WrapperPairs<UnstableType, Type> = createWrapperPairs('type', (type) => ({
     id: type.id,
@@ -189,8 +193,8 @@ export const createUnstableChecker = (
     getConstructSignatures: () =>
       toSignatures(unstable('getSignaturesOfType')(type, constructKind)),
     getNonNullableType: () => toType(unstable('getNonNullableType')(type) as UnstableType),
-    getStringIndexType: () => toOptionalType(indexTypeOf(type, unstable('getStringType')())),
-    getNumberIndexType: () => toOptionalType(indexTypeOf(type, unstable('getNumberType')())),
+    getStringIndexType: () => toOptionalType(indexInfoOf(type, IndexKind.String)?.valueType),
+    getNumberIndexType: () => toOptionalType(indexInfoOf(type, IndexKind.Number)?.valueType),
     getBaseTypes: () => type.getBaseTypes()?.map(toType),
     isUnionType: () => type.isUnionType(),
     isIntersectionType: () => type.isIntersectionType(),
@@ -236,6 +240,7 @@ export const createUnstableChecker = (
   })
 
   const handwritten: Pick<Checker, EmulatedMethod> = {
+    getParentOfSymbol: (symbol) => symbol.getParent(),
     getExportSymbolOfSymbol: (symbol) => toSymbol(symbols.unwrap(symbol).getExportSymbol()),
     getTypeOfPropertyOfType: (type, propertyName) => {
       const property = unstable('getPropertyOfType')(types.unwrap(type), propertyName)
@@ -243,13 +248,12 @@ export const createUnstableChecker = (
         ? undefined
         : toType(unstable('getTypeOfSymbol')(property) as UnstableType)
     },
+    getIndexInfoOfType: (type, kind) => {
+      const info = indexInfoOf(types.unwrap(type), kind)
+      return info && toIndexInfo(info)
+    },
     getIndexTypeOfType: (type, kind) =>
-      toOptionalType(
-        indexTypeOf(
-          types.unwrap(type),
-          unstable(kind === IndexKind.String ? 'getStringType' : 'getNumberType')(),
-        ),
-      ),
+      toOptionalType(indexInfoOf(types.unwrap(type), kind)?.valueType),
   }
 
   // 7.0 exports no TypeFormatFlags or SymbolFormatFlags; its checker is the same Go code
@@ -265,6 +269,7 @@ export const createUnstableChecker = (
         type: types.unwrap,
         signature: signatures.unwrap,
         symbolFlags: createFlagTranslator(SymbolFlags, module.SymbolFlags),
+        typeFlags: createFlagTranslator(TypeFlags, module.TypeFlags),
         typeFormatFlags: sameFlags,
         symbolFormatFlags: sameFlags,
       },

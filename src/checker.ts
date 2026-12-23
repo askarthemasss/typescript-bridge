@@ -1,11 +1,14 @@
 import type { Program } from './program'
 import type {
+  ArrayLiteralExpression,
   CallLikeExpression,
   Declaration,
   Expression,
+  Identifier,
   ImportTypeNode,
   IndexSignatureDeclaration,
   Node,
+  ObjectLiteralExpression,
   ParameterDeclaration,
   PropertyAccessExpression,
   QualifiedName,
@@ -112,13 +115,25 @@ export type Checker = {
   getDeclaredTypeOfSymbol: (symbol: Symbol) => Type
   getTypeFromTypeNode: (node: TypeNode) => Type
   getContextualType: (node: Expression) => Type | undefined
+  getContextualTypeForArgumentAtIndex: (
+    node: CallLikeExpression,
+    argIndex: number,
+  ) => Type | undefined
+  getTypeOfAssignmentPattern: (
+    node: ObjectLiteralExpression | ArrayLiteralExpression,
+  ) => Type | undefined
   getShorthandAssignmentValueSymbol: (node: Node) => Symbol | undefined
   getExportSpecifierLocalTargetSymbol: (node: Node) => Symbol | undefined
+  getPropertySymbolOfDestructuringAssignment: (location: Identifier) => Symbol | undefined
+  getJsxIntrinsicTagNamesAt: (location: Node) => readonly Symbol[]
   getAliasedSymbol: (symbol: Symbol) => Symbol
   getImmediateAliasedSymbol: (symbol: Symbol) => Symbol | undefined
   getExportSymbolOfSymbol: (symbol: Symbol) => Symbol
   getExportsOfModule: (symbol: Symbol) => readonly Symbol[]
+  getMemberInModuleExports: (symbol: Symbol, name: string) => Symbol | undefined
   getRootSymbols: (symbol: Symbol) => readonly Symbol[]
+  getMergedSymbol: (symbol: Symbol) => Symbol
+  getParentOfSymbol: (symbol: Symbol) => Symbol | undefined
   getFullyQualifiedName: (symbol: Symbol) => string
   getSymbolsInScope: (location: Node, meaning: SymbolFlags) => readonly Symbol[]
   resolveName: (
@@ -129,18 +144,27 @@ export type Checker = {
   ) => Symbol | undefined
   getPropertiesOfType: (type: Type) => readonly Symbol[]
   getPropertyOfType: (type: Type, name: string) => Symbol | undefined
+  getPrivateIdentifierPropertyOfType: (
+    type: Type,
+    name: string,
+    location: Node,
+  ) => Symbol | undefined
   getTypeOfPropertyOfType: (type: Type, propertyName: string) => Type | undefined
   getIndexInfosOfType: (type: Type) => readonly IndexInfo[]
+  getIndexInfoOfType: (type: Type, kind: IndexKind) => IndexInfo | undefined
   getIndexTypeOfType: (type: Type, kind: IndexKind) => Type | undefined
   getSignaturesOfType: (type: Type, kind: SignatureKind) => readonly Signature[]
   getResolvedSignature: (node: CallLikeExpression) => Signature
   getSignatureFromDeclaration: (node: Node) => Signature
   getReturnTypeOfSignature: (signature: Signature) => Type
+  getParameterType: (signature: Signature, index: number) => Type
+  getTypeArgumentsForResolvedSignature: (signature: Signature) => readonly Type[]
   getTypePredicateOfSignature: (signature: Signature) => TypePredicate | undefined
   getBaseTypes: (type: Type) => readonly Type[]
   getApparentType: (type: Type) => Type
   getBaseTypeOfLiteralType: (type: Type) => Type
   getNonNullableType: (type: Type) => Type
+  getNullableType: (type: Type, flags: TypeFlags) => Type
   getWidenedType: (type: Type) => Type
   getAwaitedType: (type: Type) => Type | undefined
   getBaseConstraintOfType: (type: Type) => Type | undefined
@@ -176,6 +200,7 @@ export type Checker = {
   getFalseType: () => Type
   getStringLiteralType: (value: string) => Type
   getNumberLiteralType: (value: number) => Type
+  getBigIntLiteralType: (value: bigint) => Type
   typeToString: (type: Type, enclosingDeclaration?: Node, flags?: TypeFormatFlags) => string
   symbolToString: (
     symbol: Symbol,

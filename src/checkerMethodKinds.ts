@@ -10,6 +10,7 @@ import type {
 import type { Node } from './typescript71/dist/ast/ast.js'
 import type { SymbolFlags } from './typescript71/enums/symbolFlags.js'
 import type { SymbolFormatFlags } from './typescript71/enums/symbolFormatFlags.js'
+import type { TypeFlags } from './typescript71/enums/typeFlags.js'
 import type { TypeFormatFlags } from './typescript71/enums/typeFormatFlags.js'
 
 type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
@@ -24,11 +25,13 @@ type ArgumentKindOf<T> = [T] extends [Node]
         ? 'signature'
         : Same<T, SymbolFlags> extends true
           ? 'symbolFlags'
-          : Same<T, TypeFormatFlags> extends true
-            ? 'typeFormatFlags'
-            : Same<T, SymbolFormatFlags> extends true
-              ? 'symbolFormatFlags'
-              : 'value'
+          : Same<T, TypeFlags> extends true
+            ? 'typeFlags'
+            : Same<T, TypeFormatFlags> extends true
+              ? 'typeFormatFlags'
+              : Same<T, SymbolFormatFlags> extends true
+                ? 'symbolFormatFlags'
+                : 'value'
 
 export type ObjectKind = 'symbol' | 'type' | 'signature' | 'indexInfo' | 'typePredicate'
 
@@ -75,30 +78,42 @@ export const checkerMethodKinds = {
   getDeclaredTypeOfSymbol: { args: ['symbol'], result: 'type' },
   getTypeFromTypeNode: { args: ['node'], result: 'type' },
   getContextualType: { args: ['node'], result: 'type?' },
+  getContextualTypeForArgumentAtIndex: { args: ['node', 'value'], result: 'type?' },
+  getTypeOfAssignmentPattern: { args: ['node'], result: 'type?' },
   getShorthandAssignmentValueSymbol: { args: ['node'], result: 'symbol?' },
   getExportSpecifierLocalTargetSymbol: { args: ['node'], result: 'symbol?' },
+  getPropertySymbolOfDestructuringAssignment: { args: ['node'], result: 'symbol?' },
+  getJsxIntrinsicTagNamesAt: { args: ['node'], result: 'symbol[]' },
   getAliasedSymbol: { args: ['symbol'], result: 'symbol' },
   getImmediateAliasedSymbol: { args: ['symbol'], result: 'symbol?' },
   getExportSymbolOfSymbol: { args: ['symbol'], result: 'symbol' },
   getExportsOfModule: { args: ['symbol'], result: 'symbol[]' },
+  getMemberInModuleExports: { args: ['symbol', 'value'], result: 'symbol?' },
   getRootSymbols: { args: ['symbol'], result: 'symbol[]' },
+  getMergedSymbol: { args: ['symbol'], result: 'symbol' },
+  getParentOfSymbol: { args: ['symbol'], result: 'symbol?' },
   getFullyQualifiedName: { args: ['symbol'], result: 'value' },
   getSymbolsInScope: { args: ['node', 'symbolFlags'], result: 'symbol[]' },
   resolveName: { args: ['value', 'symbolFlags', 'node', 'value'], result: 'symbol?' },
   getPropertiesOfType: { args: ['type'], result: 'symbol[]' },
   getPropertyOfType: { args: ['type', 'value'], result: 'symbol?' },
+  getPrivateIdentifierPropertyOfType: { args: ['type', 'value', 'node'], result: 'symbol?' },
   getTypeOfPropertyOfType: { args: ['type', 'value'], result: 'type?' },
   getIndexInfosOfType: { args: ['type'], result: 'indexInfo[]' },
+  getIndexInfoOfType: { args: ['type', 'value'], result: 'indexInfo?' },
   getIndexTypeOfType: { args: ['type', 'value'], result: 'type?' },
   getSignaturesOfType: { args: ['type', 'value'], result: 'signature[]' },
   getResolvedSignature: { args: ['node'], result: 'signature' },
   getSignatureFromDeclaration: { args: ['node'], result: 'signature' },
   getReturnTypeOfSignature: { args: ['signature'], result: 'type' },
+  getParameterType: { args: ['signature', 'value'], result: 'type' },
+  getTypeArgumentsForResolvedSignature: { args: ['signature'], result: 'type[]' },
   getTypePredicateOfSignature: { args: ['signature'], result: 'typePredicate?' },
   getBaseTypes: { args: ['type'], result: 'type[]' },
   getApparentType: { args: ['type'], result: 'type' },
   getBaseTypeOfLiteralType: { args: ['type'], result: 'type' },
   getNonNullableType: { args: ['type'], result: 'type' },
+  getNullableType: { args: ['type', 'typeFlags'], result: 'type' },
   getWidenedType: { args: ['type'], result: 'type' },
   getAwaitedType: { args: ['type'], result: 'type?' },
   getBaseConstraintOfType: { args: ['type'], result: 'type?' },
@@ -131,6 +146,7 @@ export const checkerMethodKinds = {
   getFalseType: { args: [], result: 'type' },
   getStringLiteralType: { args: ['value'], result: 'type' },
   getNumberLiteralType: { args: ['value'], result: 'type' },
+  getBigIntLiteralType: { args: ['value'], result: 'type' },
   typeToString: { args: ['type', 'node', 'typeFormatFlags'], result: 'value' },
   symbolToString: {
     args: ['symbol', 'node', 'symbolFlags', 'symbolFormatFlags'],
