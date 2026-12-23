@@ -1,5 +1,6 @@
 import type { BackendKind } from './backend/loadBackend'
-import { type CheckerMethod, checkerMethods } from './checker'
+import type { CheckerMethod } from './checker'
+import { checkerMethods } from './checkerMethodKinds'
 import { unreachable } from './unreachable'
 
 /**

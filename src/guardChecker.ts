@@ -1,4 +1,5 @@
-import { type Checker, checkerMethods } from './checker'
+import type { Checker } from './checker'
+import { checkerMethods } from './checkerMethodKinds'
 
 /** Makes every checker method run `ensureAlive` first, so a disposed program's checker throws too. */
 export const guardChecker = (checker: Checker, ensureAlive: () => void) =>
