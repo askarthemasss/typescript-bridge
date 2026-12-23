@@ -419,7 +419,10 @@ export const createForeignAst = (adapter: ForeignAstAdapter) => {
     },
     imports: { get: recorded('imports'), enumerable: true },
     moduleAugmentations: { get: recorded('moduleAugmentations'), enumerable: true },
-    ambientModuleNames: { get: recorded('ambientModuleNames'), enumerable: true },
+    ambientModuleNames: {
+      get: sourceFileGetter((node) => file.recorded(node, 'ambientModuleNames')),
+      enumerable: true,
+    },
     externalModuleIndicator: { get: recorded('externalModuleIndicator'), enumerable: true },
     commonJsModuleIndicator: { get: recorded('commonJsModuleIndicator'), enumerable: true },
     spanMap: { value: undefined, enumerable: true },
