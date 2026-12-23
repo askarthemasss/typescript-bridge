@@ -1,0 +1,148 @@
+import type {
+  Checker,
+  CheckerMethod,
+  Symbol as CheckerSymbol,
+  IndexInfo,
+  Signature,
+  Type,
+  TypePredicate,
+} from './checker'
+import type { Node } from './typescript71/dist/ast/ast.js'
+import type { SymbolFlags } from './typescript71/enums/symbolFlags.js'
+import type { SymbolFormatFlags } from './typescript71/enums/symbolFormatFlags.js'
+import type { TypeFormatFlags } from './typescript71/enums/typeFormatFlags.js'
+
+type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
+
+type ArgumentKindOf<T> = [T] extends [Node]
+  ? 'node'
+  : [T] extends [CheckerSymbol]
+    ? 'symbol'
+    : [T] extends [Type]
+      ? 'type'
+      : [T] extends [Signature]
+        ? 'signature'
+        : Same<T, SymbolFlags> extends true
+          ? 'symbolFlags'
+          : Same<T, TypeFormatFlags> extends true
+            ? 'typeFormatFlags'
+            : Same<T, SymbolFormatFlags> extends true
+              ? 'symbolFormatFlags'
+              : 'value'
+
+export type ObjectKind = 'symbol' | 'type' | 'signature' | 'indexInfo' | 'typePredicate'
+
+type ObjectKindOf<T> = [T] extends [CheckerSymbol]
+  ? 'symbol'
+  : [T] extends [Type]
+    ? 'type'
+    : [T] extends [Signature]
+      ? 'signature'
+      : [T] extends [IndexInfo]
+        ? 'indexInfo'
+        : [T] extends [TypePredicate]
+          ? 'typePredicate'
+          : never
+
+type ResultKindOf<T> = [T] extends [string | number | boolean | undefined]
+  ? 'value'
+  : [T] extends [readonly (infer Item)[]]
+    ? `${ObjectKindOf<Item>}[]`
+    : undefined extends T
+      ? `${ObjectKindOf<NonNullable<T>>}?`
+      : ObjectKindOf<T>
+
+// Mapping over a type parameter is what keeps the result a tuple.
+type ArgumentKindsOf<Args extends readonly unknown[]> = {
+  readonly [Index in keyof Args]-?: ArgumentKindOf<Exclude<Args[Index], undefined>>
+}
+
+type MethodKinds<Method extends (...args: never) => unknown> = {
+  readonly args: ArgumentKindsOf<Parameters<Method>>
+  readonly result: ResultKindOf<ReturnType<Method>>
+}
+
+/**
+ * What each checker method takes and returns, which is all a backend needs to forward it to
+ * the installed TypeScript. The kinds are checked against the `Checker` type: a missing
+ * method or a wrong kind does not compile.
+ */
+export const checkerMethodKinds = {
+  getSymbolAtLocation: { args: ['node'], result: 'symbol?' },
+  getTypeAtLocation: { args: ['node'], result: 'type' },
+  getTypeOfSymbol: { args: ['symbol'], result: 'type' },
+  getTypeOfSymbolAtLocation: { args: ['symbol', 'node'], result: 'type' },
+  getDeclaredTypeOfSymbol: { args: ['symbol'], result: 'type' },
+  getTypeFromTypeNode: { args: ['node'], result: 'type' },
+  getContextualType: { args: ['node'], result: 'type?' },
+  getShorthandAssignmentValueSymbol: { args: ['node'], result: 'symbol?' },
+  getExportSpecifierLocalTargetSymbol: { args: ['node'], result: 'symbol?' },
+  getAliasedSymbol: { args: ['symbol'], result: 'symbol' },
+  getImmediateAliasedSymbol: { args: ['symbol'], result: 'symbol?' },
+  getExportSymbolOfSymbol: { args: ['symbol'], result: 'symbol' },
+  getExportsOfModule: { args: ['symbol'], result: 'symbol[]' },
+  getRootSymbols: { args: ['symbol'], result: 'symbol[]' },
+  getFullyQualifiedName: { args: ['symbol'], result: 'value' },
+  getSymbolsInScope: { args: ['node', 'symbolFlags'], result: 'symbol[]' },
+  resolveName: { args: ['value', 'symbolFlags', 'node', 'value'], result: 'symbol?' },
+  getPropertiesOfType: { args: ['type'], result: 'symbol[]' },
+  getPropertyOfType: { args: ['type', 'value'], result: 'symbol?' },
+  getTypeOfPropertyOfType: { args: ['type', 'value'], result: 'type?' },
+  getIndexInfosOfType: { args: ['type'], result: 'indexInfo[]' },
+  getIndexTypeOfType: { args: ['type', 'value'], result: 'type?' },
+  getSignaturesOfType: { args: ['type', 'value'], result: 'signature[]' },
+  getResolvedSignature: { args: ['node'], result: 'signature' },
+  getSignatureFromDeclaration: { args: ['node'], result: 'signature' },
+  getReturnTypeOfSignature: { args: ['signature'], result: 'type' },
+  getTypePredicateOfSignature: { args: ['signature'], result: 'typePredicate?' },
+  getBaseTypes: { args: ['type'], result: 'type[]' },
+  getApparentType: { args: ['type'], result: 'type' },
+  getBaseTypeOfLiteralType: { args: ['type'], result: 'type' },
+  getNonNullableType: { args: ['type'], result: 'type' },
+  getWidenedType: { args: ['type'], result: 'type' },
+  getAwaitedType: { args: ['type'], result: 'type?' },
+  getBaseConstraintOfType: { args: ['type'], result: 'type?' },
+  getTypeArguments: { args: ['type'], result: 'type[]' },
+  isTypeAssignableTo: { args: ['type', 'type'], result: 'value' },
+  isArrayType: { args: ['type'], result: 'value' },
+  isTupleType: { args: ['type'], result: 'value' },
+  isArrayLikeType: { args: ['type'], result: 'value' },
+  isOptionalParameter: { args: ['node'], result: 'value' },
+  isValidPropertyAccess: { args: ['node', 'value'], result: 'value' },
+  isImplementationOfOverload: { args: ['node'], result: 'value' },
+  isUnknownSymbol: { args: ['symbol'], result: 'value' },
+  isUndefinedSymbol: { args: ['symbol'], result: 'value' },
+  isArgumentsSymbol: { args: ['symbol'], result: 'value' },
+  getConstantValue: { args: ['node'], result: 'value' },
+  getDocumentationCommentOfSymbol: { args: ['symbol'], result: 'value' },
+  getAnyType: { args: [], result: 'type' },
+  getStringType: { args: [], result: 'type' },
+  getNumberType: { args: [], result: 'type' },
+  getBooleanType: { args: [], result: 'type' },
+  getVoidType: { args: [], result: 'type' },
+  getUndefinedType: { args: [], result: 'type' },
+  getNullType: { args: [], result: 'type' },
+  getNeverType: { args: [], result: 'type' },
+  getUnknownType: { args: [], result: 'type' },
+  getBigIntType: { args: [], result: 'type' },
+  getESSymbolType: { args: [], result: 'type' },
+  getNonPrimitiveType: { args: [], result: 'type' },
+  getTrueType: { args: [], result: 'type' },
+  getFalseType: { args: [], result: 'type' },
+  getStringLiteralType: { args: ['value'], result: 'type' },
+  getNumberLiteralType: { args: ['value'], result: 'type' },
+  typeToString: { args: ['type', 'node', 'typeFormatFlags'], result: 'value' },
+  symbolToString: {
+    args: ['symbol', 'node', 'symbolFlags', 'symbolFormatFlags'],
+    result: 'value',
+  },
+  signatureToString: { args: ['signature', 'node', 'typeFormatFlags'], result: 'value' },
+} as const satisfies { readonly [Method in CheckerMethod]: MethodKinds<Checker[Method]> }
+
+type Kinds = (typeof checkerMethodKinds)[CheckerMethod]
+
+export type ArgumentKind = Kinds['args'][number]
+
+export type ResultKind = Kinds['result']
+
+export const checkerMethods = Object.keys(checkerMethodKinds) as readonly CheckerMethod[]

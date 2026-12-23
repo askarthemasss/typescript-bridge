@@ -1,5 +1,6 @@
 import { type APIOptions, type Bridge, API as SyncAPI } from './api'
-import { type Checker, checkerMethods } from './checker'
+import type { Checker } from './checker'
+import { checkerMethods } from './checkerMethodKinds'
 import type { CompilerOptions } from './compilerOptions'
 import type { FormatCodeSettings } from './formatCodeSettings'
 import { lazy } from './lazy'
