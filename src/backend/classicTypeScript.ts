@@ -38,6 +38,7 @@ export type ClassicTypeScript = ClassicAstTypeScript &
     ) => ClassicReadConfigFileResult
     parseConfigFileTextToJson: (fileName: string, jsonText: string) => ClassicReadConfigFileResult
     parseJsonText: (fileName: string, sourceText: string) => ClassicSourceFile
+    bindSourceFile: (sourceFile: ClassicSourceFile, options: ClassicCompilerOptions) => void
     parseJsonSourceFileConfigFileContent: (
       sourceFile: ClassicSourceFile,
       host: ClassicSystem,
