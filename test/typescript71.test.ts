@@ -12,13 +12,16 @@ import type {
 import {
   DiagnosticCategory,
   JsxEmit,
+  ModifierFlags,
   ModuleDetectionKind,
   ModuleKind,
   ModuleResolutionKind,
   NewLineKind,
+  ScriptKind,
   ScriptTarget,
 } from 'typescript-7.1/sync'
 import { expect, expectTypeOf, it } from 'vitest'
+import * as asyncBridge from '../src/async'
 import type {
   Checker,
   Symbol as CheckerSymbol,
@@ -71,6 +74,10 @@ it('uses the defaults that the TypeScript 7.1 tsconfig schema declares', () => {
 
 it('exports the enums of TypeScript 7.1, reverse mapping included', () => {
   const pairs = [
+    [bridge.ModifierFlags, ModifierFlags],
+    [asyncBridge.ModifierFlags, ModifierFlags],
+    [bridge.ScriptKind, ScriptKind],
+    [asyncBridge.ScriptKind, ScriptKind],
     [bridge.ModuleKind, ModuleKind],
     [bridge.ModuleResolutionKind, ModuleResolutionKind],
     [bridge.JsxEmit, JsxEmit],
