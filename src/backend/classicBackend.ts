@@ -284,8 +284,9 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
         guard.ensureAlive()
         const sourceFile = program.getSourceFile(toFileName(file, currentDirectory))
         if (sourceFile === undefined) return undefined
-        // The binder sets `commonJsModuleIndicator` and runs only once the checker exists.
-        program.getTypeChecker()
+        // The binder sets `commonJsModuleIndicator`. Binding this file alone leaves the checker
+        // and the other files unbound, so callers that only read the AST do not pay for them.
+        ts.bindSourceFile(sourceFile, program.getCompilerOptions())
         return ast.wrapSourceFile(sourceFile)
       },
       getSyntacticDiagnostics: perFile((sourceFile) => program.getSyntacticDiagnostics(sourceFile)),
