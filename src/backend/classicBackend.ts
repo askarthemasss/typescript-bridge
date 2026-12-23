@@ -283,7 +283,10 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
       getSourceFile: (file) => {
         guard.ensureAlive()
         const sourceFile = program.getSourceFile(toFileName(file, currentDirectory))
-        return sourceFile === undefined ? undefined : ast.wrapSourceFile(sourceFile)
+        if (sourceFile === undefined) return undefined
+        // The binder sets `commonJsModuleIndicator` and runs only once the checker exists.
+        program.getTypeChecker()
+        return ast.wrapSourceFile(sourceFile)
       },
       getSyntacticDiagnostics: perFile((sourceFile) => program.getSyntacticDiagnostics(sourceFile)),
       getSemanticDiagnostics: perFile((sourceFile) => program.getSemanticDiagnostics(sourceFile)),
