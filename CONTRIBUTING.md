@@ -15,6 +15,18 @@ npm install
 
 Commit `package-lock.json` whenever dependencies change. CI installs from it with `npm ci`. Dependabot groups package dependency changes and GitHub Actions changes into weekly pull requests. Review TypeScript and `@types/node` major upgrades manually. Dependabot can propose minor and patch updates within the supported majors. When upgrading either major manually, update the matching ignore range in .github/dependabot.yml.
 
+## How it works
+
+[loadBackend.ts](src/backend/loadBackend.ts) selects a backend from the installed TypeScript version:
+
+| TypeScript | Backend |
+| --- | --- |
+| 4.9 through 6.x | [Classic](src/backend/classicBackend.ts) adapts the `ts` namespace. |
+| 7.0 | [Unstable](src/backend/unstableBackend.ts) adapts the `typescript/unstable/*` APIs. |
+| 7.1 and later supported 7.x releases | [Native](src/backend/nativeBackend.ts) uses `typescript/sync` directly. |
+
+After updating the `typescript-7.1` alias, run `npm run sync:typescript-files` to refresh the vendored files in `src/typescript71/` and `schemas/`. Commit the refreshed copies. Make changes through the sync script or its source package so the next sync preserves them.
+
 ## Scripts
 
 | Command | What it does |
@@ -30,6 +42,17 @@ Commit `package-lock.json` whenever dependencies change. CI installs from it wit
 | `npm run check` | Lint, format and organize imports, writing the fixes (Biome) |
 | `npm run ci` | The same checks without writing — what CI runs |
 
+## Testing
+
+The npm aliases in `package.json` (such as `typescript-4.9` and `typescript-7.1`) install multiple compiler versions side by side. When adding a fixture, use the compiler as the reference. For example, [conformance.test.ts](test/conformance.test.ts) compares diagnostics with each version’s own `tsc`, and [checker.test.ts](test/checker.test.ts) compares checker results with those produced by 7.1 on the same fixture.
+
+After building, use the installed aliases to exercise the CommonJS and ESM bundles locally. To test the package as a consumer would install it, pass version numbers to the tarball check. It installs the packed archive in a temporary project and checks its exports, schemas and declarations.
+
+```sh
+node scripts/smoke-dist.cjs typescript-4.9 typescript-5.9 typescript-7.1
+npm run smoke:tarball -- 4.9 5.9 7.1
+```
+
 Before opening a pull request, make sure the full set passes:
 
 ```sh
@@ -40,7 +63,7 @@ npm run ci && npm run typecheck && npm run test && npm run build
 
 - **Formatting and linting is Biome** (`biome.json`) — single quotes, no semicolons, trailing commas, 100-column width.
   Running `npm run check` before you commit handles all of it.
-- **Tests live next to the code** as `*.test.ts` and run with vitest.
+- Place unit tests next to the code as `*.test.ts`. Put cross-version tests in `test/` and shared fixtures in `test/fixtures/`.
 - **Comments and docs are in English** and kept brief.
 - **Type-only imports use `import type`** (`verbatimModuleSyntax` is on).
 
