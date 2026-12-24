@@ -108,6 +108,7 @@ export const createClassicChecker = (
   ts: ClassicCheckerTypeScript,
   checker: ClassicTypeChecker,
   ast: ForeignAst,
+  ensureAlive: () => void = () => {},
 ) => {
   const symbolFlagsOf = createFlagTranslator(ts.SymbolFlags, SymbolFlags)
   const toClassicSymbolFlags = createFlagTranslator(SymbolFlags, ts.SymbolFlags)
@@ -168,38 +169,43 @@ export const createClassicChecker = (
       getExports: () => tableOf(symbol.exports),
       getExportSymbol: () => toSymbol(classic('getExportSymbolOfSymbol')(symbol) as ClassicSymbol),
     }),
+    ensureAlive,
   )
   const toSymbol = symbols.wrap
   const toOptionalSymbol = (symbol: unknown) =>
     symbol === undefined ? undefined : toSymbol(symbol as ClassicSymbol)
 
-  const types: WrapperPairs<ClassicType, Type> = createWrapperPairs('type', (type) => {
-    const flags = typeFlagsOf(type.flags)
-    return {
-      id: type.id,
-      flags,
-      getSymbol: () => toOptionalSymbol(type.getSymbol()),
-      getAliasSymbol: () => toOptionalSymbol(type.aliasSymbol),
-      getAliasTypeArguments: () => (type.aliasTypeArguments ?? []).map(toType),
-      getProperties: () => type.getProperties().map(toSymbol),
-      getProperty: (propertyName) => toOptionalSymbol(type.getProperty(propertyName)),
-      getApparentType: () => toType(classic('getApparentType')(type) as ClassicType),
-      getCallSignatures: () => type.getCallSignatures().map(toSignature),
-      getConstructSignatures: () => type.getConstructSignatures().map(toSignature),
-      getNonNullableType: () => toType(type.getNonNullableType()),
-      getStringIndexType: () => toOptionalType(type.getStringIndexType()),
-      getNumberIndexType: () => toOptionalType(type.getNumberIndexType()),
-      getBaseTypes: () => type.getBaseTypes()?.map(toType),
-      isUnionType: () => type.isUnion(),
-      isIntersectionType: () => type.isIntersection(),
-      isLiteralType: () => (flags & TypeFlags.Literal) !== 0,
-      isStringLiteralType: () => type.isStringLiteral(),
-      isNumberLiteralType: () => type.isNumberLiteral(),
-      isTypeReference: () =>
-        (type.flags & objectType) !== 0 && ((type.objectFlags ?? 0) & objectReference) !== 0,
-      isClassOrInterface: () => type.isClassOrInterface(),
-    }
-  })
+  const types: WrapperPairs<ClassicType, Type> = createWrapperPairs(
+    'type',
+    (type) => {
+      const flags = typeFlagsOf(type.flags)
+      return {
+        id: type.id,
+        flags,
+        getSymbol: () => toOptionalSymbol(type.getSymbol()),
+        getAliasSymbol: () => toOptionalSymbol(type.aliasSymbol),
+        getAliasTypeArguments: () => (type.aliasTypeArguments ?? []).map(toType),
+        getProperties: () => type.getProperties().map(toSymbol),
+        getProperty: (propertyName) => toOptionalSymbol(type.getProperty(propertyName)),
+        getApparentType: () => toType(classic('getApparentType')(type) as ClassicType),
+        getCallSignatures: () => type.getCallSignatures().map(toSignature),
+        getConstructSignatures: () => type.getConstructSignatures().map(toSignature),
+        getNonNullableType: () => toType(type.getNonNullableType()),
+        getStringIndexType: () => toOptionalType(type.getStringIndexType()),
+        getNumberIndexType: () => toOptionalType(type.getNumberIndexType()),
+        getBaseTypes: () => type.getBaseTypes()?.map(toType),
+        isUnionType: () => type.isUnion(),
+        isIntersectionType: () => type.isIntersection(),
+        isLiteralType: () => (flags & TypeFlags.Literal) !== 0,
+        isStringLiteralType: () => type.isStringLiteral(),
+        isNumberLiteralType: () => type.isNumberLiteral(),
+        isTypeReference: () =>
+          (type.flags & objectType) !== 0 && ((type.objectFlags ?? 0) & objectReference) !== 0,
+        isClassOrInterface: () => type.isClassOrInterface(),
+      }
+    },
+    ensureAlive,
+  )
   const toType = types.wrap
   const toOptionalType = (type: unknown) =>
     type === undefined ? undefined : toType(type as ClassicType)
@@ -217,6 +223,7 @@ export const createClassicChecker = (
       getThisParameter: () => toOptionalSymbol(signature.thisParameter),
       getReturnType: () => toType(signature.getReturnType()),
     }),
+    ensureAlive,
   )
   const toSignature = signatures.wrap
 

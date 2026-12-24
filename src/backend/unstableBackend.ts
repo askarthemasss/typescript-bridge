@@ -325,7 +325,7 @@ export const createUnstableBackend = (
       (): Project => ({
         program,
         checker: guardChecker(
-          createUnstableChecker(ts, project.checker, ast, version),
+          createUnstableChecker(ts, project.checker, ast, version, guard.ensureAlive),
           guard.ensureAlive,
         ),
         configFileName: undefined,

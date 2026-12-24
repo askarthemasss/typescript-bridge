@@ -119,6 +119,7 @@ export const createUnstableChecker = (
   checker: UnstableChecker,
   ast: ForeignAst,
   version: string,
+  ensureAlive: () => void = () => {},
 ) => {
   const symbolFlagsOf = createFlagTranslator(module.SymbolFlags, SymbolFlags)
   const typeFlagsOf = createFlagTranslator(module.TypeFlags, TypeFlags)
@@ -173,6 +174,7 @@ export const createUnstableChecker = (
       getExports: () => tableOf(symbol.getExports()),
       getExportSymbol: () => toSymbol(symbol.getExportSymbol()),
     }),
+    ensureAlive,
   )
   const toSymbol = symbols.wrap
   const toOptionalSymbol = (symbol: unknown) =>
@@ -186,31 +188,35 @@ export const createUnstableChecker = (
     )
   }
 
-  const types: WrapperPairs<UnstableType, Type> = createWrapperPairs('type', (type) => ({
-    id: type.id,
-    flags: typeFlagsOf(type.flags),
-    getSymbol: () => toOptionalSymbol(type.getSymbol()),
-    getAliasSymbol: () => toOptionalSymbol(type.getAliasSymbol()),
-    getAliasTypeArguments: () => (type.getAliasTypeArguments() ?? []).map(toType),
-    getProperties: () => toSymbols(unstable('getPropertiesOfType')(type)),
-    getProperty: (propertyName) =>
-      toOptionalSymbol(unstable('getPropertyOfType')(type, propertyName)),
-    getApparentType: () => toType(unstable('getApparentType')(type) as UnstableType),
-    getCallSignatures: () => toSignatures(unstable('getSignaturesOfType')(type, callKind)),
-    getConstructSignatures: () =>
-      toSignatures(unstable('getSignaturesOfType')(type, constructKind)),
-    getNonNullableType: () => toType(unstable('getNonNullableType')(type) as UnstableType),
-    getStringIndexType: () => toOptionalType(indexInfoOf(type, IndexKind.String)?.valueType),
-    getNumberIndexType: () => toOptionalType(indexInfoOf(type, IndexKind.Number)?.valueType),
-    getBaseTypes: () => type.getBaseTypes()?.map(toType),
-    isUnionType: () => type.isUnionType(),
-    isIntersectionType: () => type.isIntersectionType(),
-    isLiteralType: () => type.isLiteralType(),
-    isStringLiteralType: () => type.isStringLiteralType(),
-    isNumberLiteralType: () => type.isNumberLiteralType(),
-    isTypeReference: () => type.isTypeReference(),
-    isClassOrInterface: () => type.isClassOrInterface(),
-  }))
+  const types: WrapperPairs<UnstableType, Type> = createWrapperPairs(
+    'type',
+    (type) => ({
+      id: type.id,
+      flags: typeFlagsOf(type.flags),
+      getSymbol: () => toOptionalSymbol(type.getSymbol()),
+      getAliasSymbol: () => toOptionalSymbol(type.getAliasSymbol()),
+      getAliasTypeArguments: () => (type.getAliasTypeArguments() ?? []).map(toType),
+      getProperties: () => toSymbols(unstable('getPropertiesOfType')(type)),
+      getProperty: (propertyName) =>
+        toOptionalSymbol(unstable('getPropertyOfType')(type, propertyName)),
+      getApparentType: () => toType(unstable('getApparentType')(type) as UnstableType),
+      getCallSignatures: () => toSignatures(unstable('getSignaturesOfType')(type, callKind)),
+      getConstructSignatures: () =>
+        toSignatures(unstable('getSignaturesOfType')(type, constructKind)),
+      getNonNullableType: () => toType(unstable('getNonNullableType')(type) as UnstableType),
+      getStringIndexType: () => toOptionalType(indexInfoOf(type, IndexKind.String)?.valueType),
+      getNumberIndexType: () => toOptionalType(indexInfoOf(type, IndexKind.Number)?.valueType),
+      getBaseTypes: () => type.getBaseTypes()?.map(toType),
+      isUnionType: () => type.isUnionType(),
+      isIntersectionType: () => type.isIntersectionType(),
+      isLiteralType: () => type.isLiteralType(),
+      isStringLiteralType: () => type.isStringLiteralType(),
+      isNumberLiteralType: () => type.isNumberLiteralType(),
+      isTypeReference: () => type.isTypeReference(),
+      isClassOrInterface: () => type.isClassOrInterface(),
+    }),
+    ensureAlive,
+  )
   const toType = types.wrap
   const toOptionalType = (type: unknown) =>
     type === undefined ? undefined : toType(type as UnstableType)
@@ -228,6 +234,7 @@ export const createUnstableChecker = (
       getThisParameter: () => toOptionalSymbol(signature.getThisParameter()),
       getReturnType: () => toType(unstable('getReturnTypeOfSignature')(signature) as UnstableType),
     }),
+    ensureAlive,
   )
   const toSignature = signatures.wrap
   const toSignatures = (list: unknown) => (list as readonly UnstableSignature[]).map(toSignature)

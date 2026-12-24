@@ -1,3 +1,5 @@
+import { guardMethods } from '../guardChecker'
+
 export type WrapperPairs<Foreign extends object, Wrapper extends object> = {
   wrap: (foreign: Foreign) => Wrapper
   unwrap: (wrapper: Wrapper) => Foreign
@@ -10,6 +12,7 @@ export type WrapperPairs<Foreign extends object, Wrapper extends object> = {
 export const createWrapperPairs = <Foreign extends object, Wrapper extends object>(
   name: string,
   createWrapper: (foreign: Foreign) => NoInfer<Wrapper>,
+  ensureAlive?: () => void,
 ): WrapperPairs<Foreign, Wrapper> => {
   const wrappers = new WeakMap<Foreign, Wrapper>()
   const originals = new WeakMap<Wrapper, Foreign>()
@@ -17,7 +20,8 @@ export const createWrapperPairs = <Foreign extends object, Wrapper extends objec
     wrap: (foreign) => {
       const cached = wrappers.get(foreign)
       if (cached !== undefined) return cached
-      const wrapper = createWrapper(foreign)
+      const created = createWrapper(foreign)
+      const wrapper = ensureAlive === undefined ? created : guardMethods(created, ensureAlive)
       wrappers.set(foreign, wrapper)
       originals.set(wrapper, foreign)
       return wrapper

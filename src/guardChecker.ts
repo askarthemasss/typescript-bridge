@@ -12,3 +12,23 @@ export const guardChecker = (checker: Checker, ensureAlive: () => void) =>
       },
     ]),
   ) as Checker
+
+/**
+ * Makes every method of a symbol, type or signature run `ensureAlive` first. Getters stay as
+ * they are, so reading a property does not do any work it did not do before.
+ */
+export const guardMethods = <T extends object>(target: T, ensureAlive: () => void): T => {
+  for (const key of Reflect.ownKeys(target)) {
+    const descriptor = Object.getOwnPropertyDescriptor(target, key)
+    if (descriptor === undefined || typeof descriptor.value !== 'function') continue
+    const method = descriptor.value as (...args: unknown[]) => unknown
+    Object.defineProperty(target, key, {
+      ...descriptor,
+      value: (...args: unknown[]) => {
+        ensureAlive()
+        return Reflect.apply(method, target, args)
+      },
+    })
+  }
+  return target
+}

@@ -259,7 +259,7 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
       (): Project => ({
         program: wrapped,
         checker: guardChecker(
-          createClassicChecker(ts, program.getTypeChecker(), ast),
+          createClassicChecker(ts, program.getTypeChecker(), ast, guard.ensureAlive),
           guard.ensureAlive,
         ),
         configFileName: undefined,

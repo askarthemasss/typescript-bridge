@@ -179,6 +179,29 @@ describe('checker capability', () => {
     program.dispose()
     expect(() => checker.getAnyType()).toThrow()
   })
+
+  it.each(['5.9', '7.0'] as const)(
+    'makes symbols, types and signatures of a disposed program throw too (TypeScript %s)',
+    (version) => {
+      using api = new API({ cwd: fixture, typescript: `typescript-${version}` })
+      const program = api.createProgram(['checker.ts'], {})
+      const { checker } = program.getProject()
+      const sourceFile = program.getSourceFile('checker.ts')
+      if (sourceFile === undefined) throw new Error('checker.ts is not in the program.')
+      const mod = checker.getSymbolAtLocation(sourceFile)
+      if (mod === undefined) throw new Error('checker.ts has no module symbol.')
+      const joinSymbol = checker.getExportsOfModule(mod).find((sym) => sym.name === 'join')
+      if (joinSymbol === undefined) throw new Error('join is not exported.')
+      const type = checker.getTypeOfSymbol(joinSymbol)
+      const [signature] = type.getCallSignatures()
+      if (signature === undefined) throw new Error('join has no call signature.')
+      program.dispose()
+      const message = 'This program has been disposed.'
+      expect(() => type.getProperties()).toThrow(message)
+      expect(() => joinSymbol.getExports()).toThrow(message)
+      expect(() => signature.getReturnType()).toThrow(message)
+    },
+  )
 })
 
 describe.each(['4.9', '5.9', '6.0', '7.0', '7.1'] as const)(
