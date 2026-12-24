@@ -115,14 +115,14 @@ describe.each(['4.9', '5.9', '6.0', '7.0'] as const)('TypeScript %s', (version) 
 describe('checker capability', () => {
   it('throws UnavailableError for methods the installed version lacks', () => {
     using api = new API({ cwd: fixture, typescript: 'typescript-7.0' })
-    expect(api.bridge.capability('checker.symbolToString')).toBe('unavailable')
+    expect(api.bridge.capability('checker.getMergedSymbol')).toBe('unavailable')
     using program = api.createProgram(['checker.ts'], {})
     const { checker } = program.getProject()
     const sourceFile = program.getSourceFile('checker.ts')
     const module = sourceFile && checker.getSymbolAtLocation(sourceFile)
     const [symbol] = module === undefined ? [] : checker.getExportsOfModule(module)
     if (symbol === undefined) throw new Error('checker.ts has no exports.')
-    expect(() => checker.symbolToString(symbol)).toThrow(UnavailableError)
+    expect(() => checker.getMergedSymbol(symbol)).toThrow(UnavailableError)
   })
 
   it.each(['4.9', '5.9', '6.0', '7.0'] as const)(

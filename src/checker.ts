@@ -472,6 +472,11 @@ export type Checker = {
   getSymbolFlags: (symbol: Symbol, excludeTypeOnlyMeanings?: boolean) => SymbolFlags
   getExportsOfModule: (symbol: Symbol) => readonly Symbol[]
   getMemberInModuleExports: (symbol: Symbol, name: string) => Symbol | undefined
+  /**
+   * The declared symbols that a property of a union, spread, mapped or instantiated type comes from.
+   *
+   * @throws {UnavailableError} On TypeScript 7.0, for a property of a union or intersection type, and for one without a declaration that comes from another.
+   */
   getRootSymbols: (symbol: Symbol) => readonly Symbol[]
   getMergedSymbol: (symbol: Symbol) => Symbol
   getParentOfSymbol: (symbol: Symbol) => Symbol | undefined
@@ -516,6 +521,11 @@ export type Checker = {
   getNonNullableType: (type: Type) => Type
   getNullableType: (type: Type, flags: TypeFlags) => Type
   getWidenedType: (type: Type) => Type
+  /**
+   * The type that `await` gives for a value of the type, or undefined if awaiting it is an error.
+   *
+   * @throws {UnavailableError} On TypeScript 7.0, where the answer is a new type, such as `Awaited<T>` or a union of what the members of a union resolve to.
+   */
   getAwaitedType: (type: Type) => Type | undefined
   getBaseConstraintOfType: (type: Type) => Type | undefined
   getTypeArguments: (type: Type) => readonly Type[]
@@ -526,6 +536,11 @@ export type Checker = {
   isTupleTypeTarget: (type: Type) => boolean
   isArrayLikeType: (type: Type) => boolean
   isOptionalParameter: (node: ParameterDeclaration) => boolean
+  /**
+   * Whether code at the node may access the property.
+   *
+   * @throws {UnavailableError} On TypeScript 7.0, for a protected property in a function whose `this` only the context gives a type.
+   */
   isValidPropertyAccess: (
     node: PropertyAccessExpression | QualifiedName | ImportTypeNode,
     propertyName: string,
@@ -569,6 +584,11 @@ export type Checker = {
   getNumberLiteralType: (value: number) => Type
   getBigIntLiteralType: (value: bigint) => Type
   typeToString: (type: Type, enclosingDeclaration?: Node, flags?: TypeFormatFlags) => string
+  /**
+   * The name of the symbol, as code at `enclosingDeclaration` has to write it if that is given.
+   *
+   * @throws {UnavailableError} On TypeScript 7.0, for a member of an interface with an `enclosingDeclaration` and the meaning `SymbolFlags.Value`.
+   */
   symbolToString: (
     symbol: Symbol,
     enclosingDeclaration?: Node,
