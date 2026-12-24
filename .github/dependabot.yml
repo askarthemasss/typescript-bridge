@@ -4,6 +4,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Most malicious releases are found and removed within days. Security updates do not wait.
+    cooldown:
+      default-days: 7
     ignore:
       - dependency-name: typescript
         versions: [">=7.0.0-0"]
@@ -16,6 +19,9 @@ updates:
     directories: ["/", "/.github/actions/install"]
     schedule:
       interval: weekly
+    # Most malicious releases are found and removed within days. Security updates do not wait.
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]

@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ ! $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]]; then
+  echo "Not a release tag: $TAG" >&2
+  exit 1
+fi
+
 if [[ $RETRY == true ]]; then
   expected=${TAG#v}
   tagged=$(git rev-parse --verify "refs/tags/$TAG^{commit}")

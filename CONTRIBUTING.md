@@ -13,7 +13,7 @@ Then install the dependencies:
 npm install
 ```
 
-Commit `package-lock.json` whenever dependencies change. CI installs from it with `npm ci`. Dependabot groups package dependency changes and GitHub Actions changes into weekly pull requests. Review TypeScript and `@types/node` major upgrades manually. Dependabot can propose minor and patch updates within the supported majors. When upgrading either major manually, update the matching ignore range in .github/dependabot.yml.
+Commit `package-lock.json` whenever dependencies change. CI installs from it with `npm ci --ignore-scripts`, so a dependency that needs its install script does not work there. Dependabot groups package dependency changes and GitHub Actions changes into weekly pull requests, a week after a version came out. Actions are pinned to a commit with the version in a comment, and CI checks the workflows with [zizmor](https://docs.zizmor.sh/). Review TypeScript and `@types/node` major upgrades manually. Dependabot can propose minor and patch updates within the supported majors. When upgrading either major manually, update the matching ignore range in .github/dependabot.yml.
 
 ## How it works
 
@@ -75,7 +75,7 @@ Keep each change focused and add tests for any new behaviour.
 
 Run the `release` workflow from `main`. Pass a bump (`patch`, `minor`, `major`, `prerelease`) or an explicit version such as `1.2.0` or `v1.2.0-rc.0`. A `minor` bump with `preid=rc` starts the next minor prerelease at `rc.0`. An abbreviated version such as `1.2.0-rc` picks the next number in that series.
 
-The workflow checks and builds the selected version, pushes the version commit and tag together, publishes to npm through trusted publishing, then creates the GitHub Release. Configure the trusted publisher on npmjs.com under **Settings → Publishing access → Trusted publishers → GitHub**. Set the workflow file to `release.yml`.
+The `build` job checks, builds and packs the selected version. It runs the development dependencies, so it has no secrets and cannot publish. The `publish` job installs no dependencies. It pushes the version commit and tag together, publishes the packed tarball to npm through trusted publishing, then creates the GitHub Release. Configure the trusted publisher on npmjs.com under **Settings → Publishing access → Trusted publishers → GitHub**. Set the workflow file to `release.yml`.
 
 To resume after the tag was pushed, dispatch the workflow with the latest tag as an explicit version, including the prerelease number if there is one. The workflow uses the tagged commit, skips a version already on npm, and leaves an existing GitHub Release in place. By default, npm uses `latest` for stable releases and the prerelease identifier for prereleases. Pass `dist_tag` to override the npm dist-tag when needed.
 
