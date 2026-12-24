@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { API } from '../src/sync'
@@ -102,6 +105,28 @@ describe.each(olderVersions)('TypeScript %s', (version) => {
     } finally {
       expected.api.close()
       actual.api.close()
+    }
+  })
+
+  it('returns ambientModuleNames as strings without crashing', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tsb-ambient-'))
+    try {
+      writeFileSync(
+        join(dir, 'ambient.d.ts'),
+        'declare module "my-ambient" { export const x: number }\n',
+      )
+      using expectedApi = new API({ cwd: dir, typescript: 'typescript-7.1' })
+      using expectedProgram = expectedApi.createProgram(['ambient.d.ts'], { noLib: true })
+      const expectedFile = expectedProgram.getSourceFile('ambient.d.ts') as SourceFile
+
+      using actualApi = new API({ cwd: dir, typescript: `typescript-${version}` })
+      using actualProgram = actualApi.createProgram(['ambient.d.ts'], { noLib: true })
+      const actualFile = actualProgram.getSourceFile('ambient.d.ts') as SourceFile
+
+      expect(actualFile.ambientModuleNames).toEqual(expectedFile.ambientModuleNames)
+      expect(actualFile.ambientModuleNames).toEqual(['my-ambient'])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
     }
   })
 })
