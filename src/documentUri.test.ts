@@ -13,6 +13,7 @@ const fileNames = [
   '^/untitled/ts-nul-authority/Untitled-1',
   '^/vscode-vfs/github/microsoft/TypeScript/file.ts',
   'bundled:///libs/lib.d.ts',
+  '^/~ts-uri~/untitled/host/~ts-uri-no-path~',
 ]
 
 const uris = [

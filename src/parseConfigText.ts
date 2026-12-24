@@ -1,4 +1,5 @@
 import { getNodeValue, type ParseError, parseTree } from 'jsonc-parser'
+import { toPlainJson } from './toPlainJson'
 
 type ConfigJson = Record<string, unknown>
 
@@ -14,7 +15,8 @@ export const parseConfigText = (text: string) => {
   const object =
     root?.type === 'array' ? root.children?.find(({ type }) => type === 'object') : root
   return {
-    config: object?.type === 'object' ? (getNodeValue(object) as ConfigJson) : undefined,
+    config:
+      object?.type === 'object' ? (toPlainJson(getNodeValue(object)) as ConfigJson) : undefined,
     root: root && {
       isObject: root.type === 'object',
       pos: root.offset,

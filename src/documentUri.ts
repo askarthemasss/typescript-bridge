@@ -198,8 +198,11 @@ const decodeSegment = (segment: string) => {
 const decodePath = (path: string) =>
   path.includes(segmentEscapePrefix) ? path.split('/').map(decodeSegment).join('/') : path
 
+// The prefix ends in `~` itself, so alone it has no closing one.
 const decodeNoPath = (path: string) =>
-  path.startsWith(noPathEscapePrefix) && path.endsWith('~')
+  path.startsWith(noPathEscapePrefix) &&
+  path.length > noPathEscapePrefix.length &&
+  path.endsWith('~')
     ? fromHex(path.slice(noPathEscapePrefix.length, -1))
     : undefined
 
