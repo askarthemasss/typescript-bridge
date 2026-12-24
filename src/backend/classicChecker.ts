@@ -140,7 +140,10 @@ export const createClassicChecker = (
     const handle: NodeHandle<Declaration> = {
       kind: resolved.kind,
       path: node.getSourceFile().fileName,
-      resolve: () => resolved,
+      resolve: () => {
+        ensureAlive()
+        return resolved
+      },
     }
     handles.set(node, handle)
     return handle

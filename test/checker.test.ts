@@ -202,6 +202,29 @@ describe('checker capability', () => {
       expect(() => signature.getReturnType()).toThrow(message)
     },
   )
+
+  it.each(['4.9', '5.9', '6.0', '7.0', '7.1'] as const)(
+    'keeps the declarations of a disposed program readable (TypeScript %s)',
+    (version) => {
+      using api = new API({ cwd: fixture, typescript: `typescript-${version}` })
+      const program = api.createProgram(['checker.ts'], {})
+      const { checker } = program.getProject()
+      const sourceFile = program.getSourceFile('checker.ts')
+      const module = sourceFile && checker.getSymbolAtLocation(sourceFile)
+      const symbol = module && checker.getMemberInModuleExports(module, 'join')
+      const [signature] = symbol ? checker.getTypeOfSymbol(symbol).getCallSignatures() : []
+      if (symbol === undefined || signature === undefined) throw new Error('join is not exported.')
+      program.dispose()
+      const handles = [...symbol.declarations, symbol.valueDeclaration, signature.declaration]
+      expect(handles.map((handle) => handle?.kind)).toEqual(
+        Array(3).fill(SyntaxKind.FunctionDeclaration),
+      )
+      // 7.1 answers from its cache when it already has the file, and otherwise fails in its own words.
+      if (version === '7.1') return
+      for (const handle of handles)
+        expect(() => handle?.resolve()).toThrow('This program has been disposed.')
+    },
+  )
 })
 
 describe.each(['4.9', '5.9', '6.0', '7.0', '7.1'] as const)(
