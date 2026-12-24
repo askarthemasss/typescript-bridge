@@ -77,6 +77,9 @@ export type UnstableTypeScript = UnstableCheckerModule & {
           getConfigFileParsingDiagnostics: () => readonly Diagnostic[]
         }
         checker: UnstableChecker
+        emitter: {
+          printNode: (node: ForeignNode, options: { neverAsciiEscape: boolean }) => string
+        }
       }[]
       dispose: () => void
     }
@@ -337,7 +340,11 @@ export const createUnstableBackend = (
             ast,
             version,
             compiledOptions,
-            { fileNameOf, sourceFileOf },
+            {
+              fileNameOf,
+              sourceFileOf,
+              printNode: (node, options) => project.emitter.printNode(node, options),
+            },
             guard.ensureAlive,
           ),
           guard.ensureAlive,

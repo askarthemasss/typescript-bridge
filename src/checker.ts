@@ -557,6 +557,11 @@ export type Checker = {
   getUnknownType: () => Type
   getBigIntType: () => Type
   getESSymbolType: () => Type
+  /**
+   * The type `object`.
+   *
+   * @throws {UnavailableError} On TypeScript 7.0, for a program without the standard library.
+   */
   getNonPrimitiveType: () => Type
   getTrueType: () => Type
   getFalseType: () => Type

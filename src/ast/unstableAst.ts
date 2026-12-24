@@ -87,7 +87,8 @@ export const createUnstableAst = (module: UnstableAstModule) => {
       getLineStarts: (sourceFile) => (sourceFile as UnstableSourceFile).getLineStarts(),
     },
   })
-  return { ...ast, syntaxKindOf }
+  const foreignSyntaxKind = (name: keyof typeof SyntaxKind) => module.SyntaxKind[name] as number
+  return { ...ast, syntaxKindOf, foreignSyntaxKind }
 }
 
 export type UnstableAst = ReturnType<typeof createUnstableAst>

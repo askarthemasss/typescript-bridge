@@ -29,9 +29,11 @@ import { getCombinedModifierFlags } from '../typescript71/dist/ast/utils.js'
 import { CheckFlags } from '../typescript71/enums/checkFlags.js'
 import { ElementFlags } from '../typescript71/enums/elementFlags.js'
 import { IndexKind } from '../typescript71/enums/indexKind.js'
+import { NodeBuilderFlags } from '../typescript71/enums/nodeBuilderFlags.js'
 import { ObjectFlags } from '../typescript71/enums/objectFlags.js'
 import { SymbolFlags } from '../typescript71/enums/symbolFlags.js'
 import { TypeFlags } from '../typescript71/enums/typeFlags.js'
+import { TypeFormatFlags } from '../typescript71/enums/typeFormatFlags.js'
 import { TypePredicateKind } from '../typescript71/enums/typePredicateKind.js'
 import { aliasedFlags } from './aliasedFlags'
 import { createCheckerMethods } from './createCheckerMethods'
@@ -40,9 +42,13 @@ import { createTypeTests, type TypeTests } from './createTypeTests'
 import { createWrapperPairs, type WrapperPairs } from './createWrapperPairs'
 import { declaredSymbol } from './declaredSymbol'
 import { hiddenTupleParameters } from './hiddenTupleParameters'
+import { isImplementationOfOverload } from './isImplementationOfOverload'
+import { isOptionalParameter } from './isOptionalParameter'
 import { isReadonlySymbol } from './isReadonlySymbol'
 import { isUnknownSignature } from './isUnknownSignature'
+import { keepTrailingCommas, type PrintedSignature } from './keepTrailingCommas'
 import { atOneOrMany, oneOrMany } from './oneOrMany'
+import { singleLine } from './singleLine'
 import { typeLocationOf } from './typeLocationOf'
 
 /** The internal name of a #private member, such as `__#1@#p`. */
@@ -160,6 +166,12 @@ const emulatedMethods = [
   'isTupleTypeTarget',
   'isUnknownSignature',
   'typePredicateToString',
+  'getTrueType',
+  'getFalseType',
+  'getNonPrimitiveType',
+  'isImplementationOfOverload',
+  'isOptionalParameter',
+  'signatureToString',
 ] as const satisfies readonly CheckerMethod[]
 
 type EmulatedMethod = (typeof emulatedMethods)[number]
@@ -187,9 +199,11 @@ export const createUnstableChecker = (
   {
     fileNameOf,
     sourceFileOf,
+    printNode,
   }: {
     fileNameOf: (file: DocumentIdentifier) => string
     sourceFileOf: (file: DocumentIdentifier) => ForeignNode
+    printNode: (node: ForeignNode, options: { neverAsciiEscape: boolean }) => string
   },
   ensureAlive: () => void = () => {},
 ) => {
@@ -491,6 +505,58 @@ export const createUnstableChecker = (
       throw new UnavailableError(`checker.${method}`, version)
     })
 
+  const booleanLiteralType = (name: 'true' | 'false') => {
+    const boolean = unstable('getBooleanType')() as UnstableType
+    return toType(boolean.getTypes()?.find(({ value }) => String(value) === name) as UnstableType)
+  }
+
+  /** The type `object`, which the standard library takes in `Object.create(o: object | null)`. */
+  const nonPrimitiveType = () => {
+    const { Interface } = SymbolFlags
+    const objectConstructor = methods.resolveName('ObjectConstructor', Interface, undefined, false)
+    const create =
+      objectConstructor && methods.getDeclaredTypeOfSymbol(objectConstructor).getProperty('create')
+    const parameterTypes = (create ? methods.getTypeOfSymbol(create).getCallSignatures() : [])
+      .flatMap((signature) => signature.getParameters())
+      .map((parameter) => methods.getTypeOfSymbol(parameter))
+    const type = parameterTypes
+      .flatMap((parameter) => (parameter.isUnionType() ? parameter.getTypes() : [parameter]))
+      .find(({ flags }) => (flags & TypeFlags.NonPrimitive) !== 0)
+    if (type === undefined) throw new UnavailableError('checker.getNonPrimitiveType', version)
+    return type
+  }
+
+  const signatureText = (
+    signature: Signature,
+    enclosingDeclaration: Node | undefined,
+    flags: number,
+  ) => {
+    const isArrow = (flags & TypeFormatFlags.WriteArrowStyleSignature) !== 0
+    const kind = signature.isConstruct
+      ? isArrow
+        ? 'ConstructorType'
+        : 'ConstructSignature'
+      : isArrow
+        ? 'FunctionType'
+        : 'CallSignature'
+    const node = unstable('signatureToSignatureDeclaration')(
+      signatures.unwrap(signature),
+      ast.foreignSyntaxKind(kind),
+      enclosingDeclaration && ast.unwrap(enclosingDeclaration),
+      (flags & TypeFormatFlags.NodeBuilderFlagsMask) |
+        NodeBuilderFlags.IgnoreErrors |
+        NodeBuilderFlags.WriteTypeParametersInQualifiedName,
+    )
+    const print = (part: ForeignNode) => singleLine(printNode(part, { neverAsciiEscape: true }))
+    const text = print(node as ForeignNode).replace(/;$/, '')
+    return keepTrailingCommas(
+      text,
+      node as PrintedSignature,
+      signature.declaration?.resolve(),
+      print,
+    )
+  }
+
   /** The type a name in a type such as `Name<string>` stands for, where 7.0 answers `any`. */
   const typeOfTypeName = (node: Node) => {
     const isTypeName = (isIdentifier(node) || isQualifiedName(node)) && isPartOfTypeNode(node)
@@ -585,6 +651,13 @@ export const createUnstableChecker = (
       return { parameter, property }
     },
     getNonMissingTypeOfSymbol: (symbol) => toType(nonMissingTypeOf(symbols.unwrap(symbol))),
+    getTrueType: () => booleanLiteralType('true'),
+    getFalseType: () => booleanLiteralType('false'),
+    getNonPrimitiveType: nonPrimitiveType,
+    isImplementationOfOverload: (node) => isImplementationOfOverload(node, methods),
+    isOptionalParameter: (node) => isOptionalParameter(node, methods),
+    signatureToString: (signature, enclosingDeclaration, flags = TypeFormatFlags.None) =>
+      signatureText(signature, enclosingDeclaration, flags),
     getReducedType: (type) => type.getReducedType(),
     isReadonlySymbol: (symbol) =>
       isReadonlySymbol(

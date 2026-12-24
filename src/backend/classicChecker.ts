@@ -35,6 +35,7 @@ import { TypePredicateKind } from '../typescript71/enums/typePredicateKind.js'
 import { aliasedFlags } from './aliasedFlags'
 import { createCheckerMethods } from './createCheckerMethods'
 import { createMethodLookup } from './createMethodLookup'
+import { createTypeSource } from './createTypeSource'
 import { createTypeTests, type TypeTests } from './createTypeTests'
 import { createWrapperPairs, type WrapperPairs } from './createWrapperPairs'
 import { commentToString, type DisplayPart, tagTextToString } from './displayParts'
@@ -167,6 +168,15 @@ type ClassicTypePredicate = {
 
 export type ClassicTypeChecker = Readonly<Record<string, unknown>>
 
+/** Methods of 7.1's checker for types that every version has, but only 5.1 and later give away. */
+type AddedTypeMethod =
+  | 'getUnknownType'
+  | 'getBigIntType'
+  | 'getNonPrimitiveType'
+  | 'getStringLiteralType'
+  | 'getNumberLiteralType'
+  | 'getBigIntLiteralType'
+
 /** The members of the classic `typescript` module that checker translation uses. */
 export type ClassicCheckerTypeScript = {
   version: string
@@ -185,6 +195,12 @@ export type ClassicCheckerTypeScript = {
   ModifierFlags: EnumObject
   getDeclarationModifierFlagsFromSymbol: (symbol: ClassicSymbol) => number
   getTouchingPropertyName: (sourceFile: ClassicCheckerSourceFile, position: number) => ClassicNode
+  createSourceFile: (
+    fileName: string,
+    text: string,
+    languageVersion: number,
+    setParentNodes: boolean,
+  ) => ForeignNode
   skipTrivia: (
     text: string,
     position: number,
@@ -575,6 +591,16 @@ export const createClassicChecker = (
     return aliasedFlags(symbol, methods)
   }
 
+  const typeSource = createTypeSource(
+    ts,
+    (node) => classic('getTypeFromTypeNode')(node) as ClassicType,
+  )
+  /** Asks a method that 5.1 added, or finds the type without it. */
+  const addedType = (method: AddedTypeMethod, find: () => ClassicType, ...args: unknown[]) =>
+    toType(
+      typeof checker[method] === 'function' ? (classic(method)(...args) as ClassicType) : find(),
+    )
+
   const handwritten: Partial<Checker> = {
     getSymbolAtLocation: (node) =>
       isNamelessIn71(node)
@@ -684,14 +710,19 @@ export const createClassicChecker = (
     getMemberInModuleExports: (symbol, name) =>
       toOptionalSymbol(classic('tryGetMemberInModuleExports')(name, symbols.unwrap(symbol))),
     getTypeArgumentsForResolvedSignature: typeArgumentsOf,
+    getUnknownType: () => addedType('getUnknownType', () => typeSource.keyword('unknown')),
+    getBigIntType: () => addedType('getBigIntType', () => typeSource.keyword('bigint')),
+    getNonPrimitiveType: () => addedType('getNonPrimitiveType', () => typeSource.keyword('object')),
+    getStringLiteralType: (value) =>
+      addedType('getStringLiteralType', () => typeSource.string(value), value),
+    getNumberLiteralType: (value) =>
+      addedType('getNumberLiteralType', () => typeSource.number(value), value),
     // Classic TypeScript keeps the sign of a bigint apart from its digits.
     getBigIntLiteralType: (value) =>
-      toType(
-        classic('getBigIntLiteralType')({
-          negative: value < 0n,
-          base10Value: String(value < 0n ? -value : value),
-        }) as ClassicType,
-      ),
+      addedType('getBigIntLiteralType', () => typeSource.bigInt(value), {
+        negative: value < 0n,
+        base10Value: String(value < 0n ? -value : value),
+      }),
     getDocumentationCommentOfSymbol: (symbol) =>
       commentToString(symbols.unwrap(symbol).getDocumentationComment(checker)),
     // `symbol.getJsDocTags` would add the tags of overridden members, which 7.1 leaves out.
@@ -755,7 +786,13 @@ export const classicCheckerCapability = (
     case 'isUnknownSignature':
       return 'emulated'
     case 'getSymbolFlags':
-      return typeof checker.getSymbolFlags === 'function' ? 'native' : 'emulated'
+    case 'getUnknownType':
+    case 'getBigIntType':
+    case 'getNonPrimitiveType':
+    case 'getStringLiteralType':
+    case 'getNumberLiteralType':
+    case 'getBigIntLiteralType':
+      return typeof checker[method] === 'function' ? 'native' : 'emulated'
     default: {
       const name = method === 'getMemberInModuleExports' ? 'tryGetMemberInModuleExports' : method
       return typeof checker[name] === 'function' ? 'native' : 'unavailable'
