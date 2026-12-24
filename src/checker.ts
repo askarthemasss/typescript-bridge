@@ -47,6 +47,19 @@ export type Symbol = {
   getMembers: () => ReadonlyMap<string, Symbol>
   getExports: () => ReadonlyMap<string, Symbol>
   getExportSymbol: () => Symbol
+  /** Asks the given checker, so the asynchronous one answers with a Promise. */
+  getJsDocTags: <Result>(checker: { getJsDocTagsOfSymbol: (symbol: Symbol) => Result }) => Result
+  /** Asks the given checker, so the asynchronous one answers with a Promise. */
+  getDocumentationComment: <Result>(checker: {
+    getDocumentationCommentOfSymbol: (symbol: Symbol) => Result
+  }) => Result
+}
+
+/** A JSDoc tag such as `@param`. */
+export type JSDocTagInfo = {
+  /** The name of the tag, without the `@`. */
+  readonly name: string
+  readonly text?: string | undefined
 }
 
 // An interface, because only those can have `this is` type predicates.
@@ -263,10 +276,27 @@ export type Signature = {
   readonly id: number
   readonly declaration: NodeHandle<Declaration> | undefined
   readonly hasRestParameter: boolean
+  /** Whether this is called with `new`. */
+  readonly isConstruct: boolean
+  readonly isAbstract: boolean
   getTypeParameters: () => readonly Type[]
   getParameters: () => readonly Symbol[]
   getThisParameter: () => Symbol | undefined
   getReturnType: () => Type
+  /** The generic signature this one was made from, with type arguments filled in. */
+  getTarget: () => Signature | undefined
+  /**
+   * The type arguments of a resolved call, or none if the signature is not generic.
+   *
+   * @throws {UnavailableError} Where `checker.getTypeArgumentsForResolvedSignature` is unavailable.
+   */
+  getTypeArguments: () => readonly Type[]
+  /**
+   * The type of the parameter at a position, counting into a rest parameter.
+   *
+   * @throws {UnavailableError} On TypeScript 7.0, for a parameter of type `keyof this`.
+   */
+  getTypeParameterAtPosition: (position: number) => Type
 }
 
 export type IndexInfo = {
@@ -372,6 +402,12 @@ export type Checker = {
   isArgumentsSymbol: (symbol: Symbol) => boolean
   getConstantValue: (node: Node) => string | number | undefined
   getDocumentationCommentOfSymbol: (symbol: Symbol) => string
+  /**
+   * The JSDoc tags of the declarations of a symbol.
+   *
+   * Before TypeScript 7, the JSDoc parser of that version decides which tags there are, and the separator between the target and the text of a link may differ from the source.
+   */
+  getJsDocTagsOfSymbol: (symbol: Symbol) => readonly JSDocTagInfo[]
   getAnyType: () => Type
   getStringType: () => Type
   getNumberType: () => Type

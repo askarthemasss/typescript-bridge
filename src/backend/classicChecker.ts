@@ -24,6 +24,7 @@ import { createCheckerMethods } from './createCheckerMethods'
 import { createMethodLookup } from './createMethodLookup'
 import { createTypeTests, type TypeTests } from './createTypeTests'
 import { createWrapperPairs, type WrapperPairs } from './createWrapperPairs'
+import { commentToString, type DisplayPart, tagTextToString } from './displayParts'
 import { hiddenTupleParameters } from './hiddenTupleParameters'
 
 type EnumObject = Readonly<Record<string, string | number>>
@@ -39,7 +40,7 @@ export type ClassicSymbol = {
   parent?: ClassicSymbol
   members?: ReadonlyMap<string, ClassicSymbol>
   exports?: ReadonlyMap<string, ClassicSymbol>
-  getDocumentationComment: (checker: unknown) => unknown
+  getDocumentationComment: (checker: unknown) => readonly DisplayPart[]
 }
 
 export type ClassicType = {
@@ -95,6 +96,8 @@ export type ClassicSignature = {
   getTypeParameters: () => readonly ClassicType[] | undefined
   getParameters: () => readonly ClassicSymbol[]
   getReturnType: () => ClassicType
+  target?: ClassicSignature
+  getTypeParameterAtPosition: (position: number) => ClassicType
 }
 
 type ClassicIndexInfo = {
@@ -125,7 +128,12 @@ export type ClassicCheckerTypeScript = {
   TypeFormatFlags: EnumObject
   SymbolFormatFlags: EnumObject
   TypePredicateKind: EnumObject
-  displayPartsToString: (parts: unknown) => string
+  JsDoc: {
+    getJsDocTagsFromDeclarations: (
+      declarations: readonly ClassicNode[],
+      checker: unknown,
+    ) => readonly { name: string; text?: readonly DisplayPart[] }[]
+  }
 }
 
 /**
@@ -151,6 +159,7 @@ export const createClassicChecker = (
   )
   const writeOutAlias = ts.NodeBuilderFlags.InTypeAlias as number
   const hasRestParameter = ts.SignatureFlags.HasRestParameter as number
+  const abstractSignature = ts.SignatureFlags.Abstract as number
 
   const classic = createMethodLookup(checker, ts.version)
 
@@ -201,6 +210,8 @@ export const createClassicChecker = (
       getMembers: () => tableOf(symbol.members),
       getExports: () => tableOf(symbol.exports),
       getExportSymbol: () => toSymbol(classic('getExportSymbolOfSymbol')(symbol) as ClassicSymbol),
+      getJsDocTags: (given) => given.getJsDocTagsOfSymbol(toSymbol(symbol)),
+      getDocumentationComment: (given) => given.getDocumentationCommentOfSymbol(toSymbol(symbol)),
     }),
     ensureAlive,
   )
@@ -321,6 +332,31 @@ export const createClassicChecker = (
   const toOptionalType = (type: unknown) =>
     type === undefined ? undefined : toType(type as ClassicType)
 
+  const isConstruct = (signature: ClassicSignature): boolean => {
+    if (signature.declaration !== undefined)
+      switch (ast.wrap(signature.declaration).kind) {
+        case SyntaxKind.Constructor:
+        case SyntaxKind.ConstructSignature:
+        case SyntaxKind.ConstructorType:
+          return true
+        default:
+          return false
+      }
+    if (signature.target !== undefined) return isConstruct(signature.target)
+    // The constructor of a class that does not declare one has no declaration.
+    const classSymbol = signature.getReturnType().getSymbol()
+    if (classSymbol?.valueDeclaration === undefined) return false
+    const classType = classic('getTypeOfSymbol')(classSymbol) as ClassicType
+    return classType.getConstructSignatures().includes(signature)
+  }
+
+  const typeArgumentsOf = (signature: Signature) =>
+    // Undefined for a signature that is not generic.
+    (
+      (classic('getTypeArgumentsForResolvedSignature')(signatures.unwrap(signature)) ??
+        []) as readonly ClassicType[]
+    ).map(toType)
+
   const signatures: WrapperPairs<ClassicSignature, Signature> = createWrapperPairs(
     'signature',
     (signature) => ({
@@ -329,10 +365,18 @@ export const createClassicChecker = (
         return signature.declaration === undefined ? undefined : handleOf(signature.declaration)
       },
       hasRestParameter: (signature.flags & hasRestParameter) !== 0,
+      get isConstruct() {
+        return isConstruct(signature)
+      },
+      isAbstract: (signature.flags & abstractSignature) !== 0,
       getTypeParameters: () => (signature.getTypeParameters() ?? []).map(toType),
       getParameters: () => signature.getParameters().map(toSymbol),
       getThisParameter: () => toOptionalSymbol(signature.thisParameter),
       getReturnType: () => toType(signature.getReturnType()),
+      getTarget: () => (signature.target === undefined ? undefined : toSignature(signature.target)),
+      getTypeArguments: () => typeArgumentsOf(toSignature(signature)),
+      getTypeParameterAtPosition: (position) =>
+        toType(signature.getTypeParameterAtPosition(position)),
     }),
     ensureAlive,
   )
@@ -383,12 +427,7 @@ export const createClassicChecker = (
     // The classic checker has it under another name, and takes the module last.
     getMemberInModuleExports: (symbol, name) =>
       toOptionalSymbol(classic('tryGetMemberInModuleExports')(name, symbols.unwrap(symbol))),
-    // Undefined for a signature that is not generic.
-    getTypeArgumentsForResolvedSignature: (signature) =>
-      (
-        (classic('getTypeArgumentsForResolvedSignature')(signatures.unwrap(signature)) ??
-          []) as readonly ClassicType[]
-      ).map(toType),
+    getTypeArgumentsForResolvedSignature: typeArgumentsOf,
     // Classic TypeScript keeps the sign of a bigint apart from its digits.
     getBigIntLiteralType: (value) =>
       toType(
@@ -398,7 +437,12 @@ export const createClassicChecker = (
         }) as ClassicType,
       ),
     getDocumentationCommentOfSymbol: (symbol) =>
-      ts.displayPartsToString(symbols.unwrap(symbol).getDocumentationComment(checker)),
+      commentToString(symbols.unwrap(symbol).getDocumentationComment(checker)),
+    // `symbol.getJsDocTags` would add the tags of overridden members, which 7.1 leaves out.
+    getJsDocTagsOfSymbol: (symbol) =>
+      ts.JsDoc.getJsDocTagsFromDeclarations(symbols.unwrap(symbol).declarations ?? [], checker).map(
+        ({ name, text }) => (text === undefined ? { name } : { name, text: tagTextToString(text) }),
+      ),
   }
 
   return createCheckerMethods(
@@ -434,6 +478,7 @@ export const classicCheckerCapability = (
   switch (method) {
     // Rendered from the symbol's documentation parts, which every version has.
     case 'getDocumentationCommentOfSymbol':
+    case 'getJsDocTagsOfSymbol':
     case 'getParentOfSymbol':
       return 'emulated'
     default: {
