@@ -2,6 +2,7 @@ import type { Program } from './program'
 import type {
   ArrayLiteralExpression,
   CallLikeExpression,
+  ConditionalTypeNode,
   Declaration,
   Expression,
   Identifier,
@@ -17,6 +18,7 @@ import type {
 } from './typescript71/dist/ast/ast.js'
 import type { ElementFlags } from './typescript71/enums/elementFlags.js'
 import type { IndexKind } from './typescript71/enums/indexKind.js'
+import type { ObjectFlags } from './typescript71/enums/objectFlags.js'
 import type { SignatureKind } from './typescript71/enums/signatureKind.js'
 import type { SymbolFlags } from './typescript71/enums/symbolFlags.js'
 import type { SymbolFormatFlags } from './typescript71/enums/symbolFormatFlags.js'
@@ -71,7 +73,20 @@ export interface Type {
   getAliasTypeArguments: () => readonly Type[]
   getProperties: () => readonly Symbol[]
   getProperty: (propertyName: string) => Symbol | undefined
+  /**
+   * The properties of the apparent type.
+   * For a type that can be called or constructed, they include those of `Function`.
+   * Before TypeScript 7.1, a union with a primitive type also has properties such as `toString`.
+   */
+  getApparentProperties: () => readonly Symbol[]
   getApparentType: () => Type
+  /**
+   * This type without its impossible parts.
+   * An intersection of object types whose discriminants contradict each other becomes `never`.
+   *
+   * @throws {UnavailableError} On TypeScript 7.0, for a union that loses some of its members but keeps two or more.
+   */
+  getReducedType: () => Type
   getCallSignatures: () => readonly Signature[]
   getConstructSignatures: () => readonly Signature[]
   getNonNullableType: () => Type
@@ -82,7 +97,7 @@ export interface Type {
   isUnionType(): this is UnionType
   isIntersectionType(): this is IntersectionType
   isTemplateLiteralType(): this is TemplateLiteralType
-  isObjectType: () => boolean
+  isObjectType(): this is ObjectType
   /** Whether this is a built-in type such as `string`, `any` or `never`. */
   isIntrinsicType(): this is IntrinsicType
   /** Whether this stands for a type that could not be determined, such as an unresolved name. */
@@ -92,14 +107,14 @@ export interface Type {
   isNumberLiteralType(): this is NumberLiteralType
   isBigIntLiteralType(): this is BigIntLiteralType
   isBooleanLiteralType(): this is BooleanLiteralType
-  isUniqueESSymbolType: () => boolean
+  isUniqueESSymbolType(): this is UniqueESSymbolType
   isTypeReference(): this is TypeReference
   /** Whether this is a tuple, such as `[string, number]`. */
   isTupleType(): this is TupleTypeReference
   /** Whether this is the generic type that tuples of one shape refer to. */
   isTupleTypeTarget(): this is TupleType
   isClassOrInterface(): this is InterfaceType
-  isMappedType: () => boolean
+  isMappedType(): this is MappedType
   isTypeParameter(): this is TypeParameter
   /** Whether this is a `keyof T` that depends on a type parameter. */
   isIndexType(): this is IndexType
@@ -175,8 +190,35 @@ export interface TemplateLiteralType extends Type {
   getTypes(): readonly Type[]
 }
 
+/** The type of a `unique symbol`. */
+export interface UniqueESSymbolType extends Type {
+  /** The `escapedName` of a property that has this symbol as its key. */
+  readonly escapedName: string
+}
+
+export interface ObjectType extends Type {
+  /** What kind of object type this is. Flags for the internal use of a version can differ. */
+  readonly objectFlags: ObjectFlags
+}
+
+/**
+ * A mapped type, such as `{ [K in C as N]: T }`.
+ *
+ * Its methods throw an {@link UnavailableError} on TypeScript 7.0, which does not tell.
+ */
+export interface MappedType extends ObjectType {
+  /** The `K` of `{ [K in C as N]: T }`. */
+  getTypeParameter(): TypeParameter
+  /** The `C` of `{ [K in C as N]: T }`. */
+  getConstraintType(): Type
+  /** The `N` of `{ [K in C as N]: T }`, if there is one. */
+  getNameType(): Type | undefined
+  /** The `T` of `{ [K in C as N]: T }`. */
+  getTemplateType(): Type
+}
+
 /** A use of a generic type, such as `Map<string, number>`. */
-export interface TypeReference extends Type {
+export interface TypeReference extends ObjectType {
   /** The generic type itself, such as `Map<K, V>`. */
   getTarget(): GenericType
 }
@@ -255,6 +297,12 @@ export interface IndexedAccessType extends Type {
 
 /** A conditional type that depends on a type parameter, such as `T extends U ? X : Y`. */
 export interface ConditionalType extends Type {
+  /**
+   * The type as declared, before any type arguments were filled in.
+   *
+   * @throws {UnavailableError} On TypeScript 7.0, which does not tell.
+   */
+  getRoot(): ConditionalTypeRoot
   /** The `T` of `T extends U ? X : Y`. */
   getCheckType(): Type
   /** The `U` of `T extends U ? X : Y`. */
@@ -263,6 +311,25 @@ export interface ConditionalType extends Type {
   getTrueType(): Type
   /** The `Y` of `T extends U ? X : Y`. */
   getFalseType(): Type
+}
+
+/** A conditional type as declared, which all of its instantiations share. */
+export type ConditionalTypeRoot = {
+  readonly node: NodeHandle<ConditionalTypeNode>
+  readonly checkType: Type
+  readonly extendsType: Type
+  /** Whether a union is checked one member at a time. */
+  readonly isDistributive: boolean
+  /** The type parameters that `infer` declares. */
+  readonly inferTypeParameters: readonly TypeParameter[]
+  readonly outerTypeParameters: readonly TypeParameter[]
+  /** The type alias this is the whole body of, if any. */
+  readonly alias: TypeAlias | undefined
+}
+
+export type TypeAlias = {
+  readonly symbol: Symbol
+  readonly typeArguments: readonly Type[]
 }
 
 /** A type parameter in the true branch of a conditional type, which is known to meet its condition. */

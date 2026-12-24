@@ -5,12 +5,14 @@ import type {
   Checker,
   CheckerMethod,
   Symbol as CheckerSymbol,
+  ConditionalTypeRoot,
   IndexInfo,
   NodeHandle,
   Signature,
   Type,
   TypePredicate,
 } from '../checker'
+import { lazy } from '../lazy'
 import type { Declaration } from '../typescript71/dist/ast/ast.js'
 import { ElementFlags } from '../typescript71/enums/elementFlags.js'
 import { ObjectFlags } from '../typescript71/enums/objectFlags.js'
@@ -51,6 +53,7 @@ export type ClassicType = {
   aliasTypeArguments?: readonly ClassicType[]
   getSymbol: () => ClassicSymbol | undefined
   getProperties: () => readonly ClassicSymbol[]
+  getApparentProperties: () => readonly ClassicSymbol[]
   getProperty: (name: string) => ClassicSymbol | undefined
   getCallSignatures: () => readonly ClassicSignature[]
   getConstructSignatures: () => readonly ClassicSignature[]
@@ -69,6 +72,12 @@ export type ClassicType = {
   resolvedTrueType?: ClassicType
   resolvedFalseType?: ClassicType
   baseType?: ClassicType
+  resolvedReducedType?: ClassicType
+  root?: ClassicConditionalRoot
+  typeParameter?: ClassicType
+  nameType?: ClassicType
+  templateType?: ClassicType
+  escapedName?: string
   target?: ClassicType
   /** The `T` of `keyof T` and `Uppercase<T>`. */
   type?: ClassicType
@@ -87,6 +96,17 @@ export type ClassicType = {
   origin?: ClassicType
   texts?: readonly string[]
   isClassOrInterface: () => boolean
+}
+
+type ClassicConditionalRoot = {
+  node: ClassicNode
+  checkType: ClassicType
+  extendsType: ClassicType
+  isDistributive: boolean
+  inferTypeParameters?: readonly ClassicType[]
+  outerTypeParameters?: readonly ClassicType[]
+  aliasSymbol?: ClassicSymbol
+  aliasTypeArguments?: readonly ClassicType[]
 }
 
 export type ClassicSignature = {
@@ -159,6 +179,7 @@ export const createClassicChecker = (
   )
   const writeOutAlias = ts.NodeBuilderFlags.InTypeAlias as number
   const hasRestParameter = ts.SignatureFlags.HasRestParameter as number
+  const neverIntersection = ts.ObjectFlags.IsNeverIntersection as number
   const abstractSignature = ts.SignatureFlags.Abstract as number
 
   const classic = createMethodLookup(checker, ts.version)
@@ -245,6 +266,53 @@ export const createClassicChecker = (
     return toType(type[branch] as ClassicType)
   }
 
+  const reducedTypeOf = (type: ClassicType) => {
+    const isUnion = (typeFlagsOf(type.flags) & TypeFlags.Union) !== 0
+    const isIntersection = (typeFlagsOf(type.flags) & TypeFlags.Intersection) !== 0
+    // TypeScript reduces a type to look up a property, and keeps the result on the type.
+    if (isUnion || isIntersection) type.getProperty('')
+    if (isUnion) return type.resolvedReducedType ?? type
+    const isNever = isIntersection && ((type.objectFlags ?? 0) & neverIntersection) !== 0
+    return isNever ? (classic('getNeverType')() as ClassicType) : type
+  }
+
+  const mappedMembersOf = (type: ClassicType) => {
+    // TypeScript works out all parts of a mapped type only when it writes it out as a mapped type,
+    // which it does for one that contains an error.
+    // The object in front of the type claims that and collects the parts, so the type itself is left alone.
+    const written = lazy(() => {
+      const front = Object.create(type, { containsError: { value: true } }) as ClassicType
+      classic('typeToTypeNode')(front, undefined, writeOutAlias)
+      return front
+    })
+    return {
+      getTypeParameter: () => toOptionalType(written().typeParameter),
+      getConstraintType: () => constraintOf(written().typeParameter as ClassicType),
+      getNameType: () => toOptionalType(written().nameType),
+      getTemplateType: () => toOptionalType(written().templateType),
+    }
+  }
+
+  const conditionalRoots = new WeakMap<ClassicConditionalRoot, ConditionalTypeRoot>()
+  const conditionalRootOf = (root: ClassicConditionalRoot) => {
+    const cached = conditionalRoots.get(root)
+    if (cached !== undefined) return cached
+    const wrapped = {
+      node: handleOf(root.node),
+      checkType: toType(root.checkType),
+      extendsType: toType(root.extendsType),
+      isDistributive: root.isDistributive,
+      inferTypeParameters: (root.inferTypeParameters ?? []).map(toType),
+      outerTypeParameters: (root.outerTypeParameters ?? []).map(toType),
+      alias: root.aliasSymbol && {
+        symbol: toSymbol(root.aliasSymbol),
+        typeArguments: (root.aliasTypeArguments ?? []).map(toType),
+      },
+    } as unknown as ConditionalTypeRoot
+    conditionalRoots.set(root, wrapped)
+    return wrapped
+  }
+
   const kindSpecificMembersOf = (type: ClassicType, tests: TypeTests) => ({
     getTypes: () => type.types?.map(toType),
     ...(tests.isIntrinsicType() && { intrinsicName: type.intrinsicName }),
@@ -257,7 +325,11 @@ export const createClassicChecker = (
       getObjectType: () => toOptionalType(type.objectType),
       getIndexType: () => toOptionalType(type.indexType),
     }),
+    ...(tests.isUniqueESSymbolType() && { escapedName: type.escapedName }),
+    ...(tests.isObjectType() && { objectFlags: objectFlagsOf(type.objectFlags ?? 0) }),
+    ...(tests.isMappedType() && mappedMembersOf(type)),
     ...(tests.isConditionalType() && {
+      getRoot: () => conditionalRootOf(type.root as ClassicConditionalRoot),
       getCheckType: () => toOptionalType(type.checkType),
       getExtendsType: () => toOptionalType(type.extendsType),
       getTrueType: () => branchOf(type, 'resolvedTrueType'),
@@ -313,6 +385,8 @@ export const createClassicChecker = (
         getAliasTypeArguments: () => (type.aliasTypeArguments ?? []).map(toType),
         getProperties: () => type.getProperties().map(toSymbol),
         getProperty: (propertyName) => toOptionalSymbol(type.getProperty(propertyName)),
+        getApparentProperties: () => type.getApparentProperties().map(toSymbol),
+        getReducedType: () => toType(reducedTypeOf(type)),
         getApparentType: () => toType(classic('getApparentType')(type) as ClassicType),
         getCallSignatures: () => type.getCallSignatures().map(toSignature),
         getConstructSignatures: () => type.getConstructSignatures().map(toSignature),

@@ -13,6 +13,8 @@ import {
   type TypePredicate,
   UnavailableError,
 } from '../checker'
+import type { CompilerOptions } from '../compilerOptions'
+import { lazy } from '../lazy'
 import type { Declaration } from '../typescript71/dist/ast/ast.js'
 import { ElementFlags } from '../typescript71/enums/elementFlags.js'
 import { IndexKind } from '../typescript71/enums/indexKind.js'
@@ -34,6 +36,7 @@ type EnumObject = Readonly<Record<string, string | number>>
 type UnstableNodeHandle = { kind: number; path: string; resolve: () => ForeignNode | undefined }
 
 type UnstableSymbol = {
+  id: number
   name: string
   escapedName: string
   flags: number
@@ -150,6 +153,7 @@ export const createUnstableChecker = (
   checker: UnstableChecker,
   ast: UnstableAst,
   version: string,
+  { strict = true, strictBindCallApply = strict }: CompilerOptions,
   ensureAlive: () => void = () => {},
 ) => {
   const symbolFlagsOf = createFlagTranslator(module.SymbolFlags, SymbolFlags)
@@ -192,7 +196,7 @@ export const createUnstableChecker = (
   const symbols: WrapperPairs<UnstableSymbol, CheckerSymbol> = createWrapperPairs(
     'symbol',
     (symbol) => ({
-      id: (symbol as unknown as { id: number }).id,
+      id: symbol.id,
       // TypeScript 7.0 mangles #private names (`__#1@#p`) in `name` too; 7.1 and earlier do not.
       // `escapedName` carries the same mangling only for #private names on every version.
       name: privateNameMangling.test(symbol.escapedName)
@@ -231,6 +235,55 @@ export const createUnstableChecker = (
     throw new UnavailableError(`type.${member}`, version)
   }
 
+  const reducedTypeOf = (type: UnstableType): UnstableType => {
+    const flags = typeFlagsOf(type.flags)
+    const never = () => unstable('getNeverType')() as UnstableType
+    // The server reduces a type only on the way to something else, such as its text.
+    if ((flags & TypeFlags.Intersection) !== 0)
+      return unstable('typeToString')(type) === 'never' ? never() : type
+    if ((flags & TypeFlags.Union) === 0) return type
+
+    const members = type.getTypes() ?? []
+    const reduced = members.map(reducedTypeOf)
+    if (reduced.every((member, index) => member === members[index])) return type
+    const [first = never(), ...others] = reduced.filter((member) => member !== never())
+    // There is no way to ask for the union of what is left.
+    if (others.length > 0) throw new UnavailableError('type.getReducedType', version)
+    return first
+  }
+
+  const functionPropertiesOf = (name: string) => {
+    const meaning = module.SymbolFlags.Interface
+    const symbol = unstable('resolveName')(
+      strictBindCallApply ? name : 'Function',
+      meaning,
+      undefined,
+      false,
+    )
+    if (symbol === undefined) return []
+    return toSymbols(unstable('getPropertiesOfType')(unstable('getDeclaredTypeOfSymbol')(symbol)))
+  }
+  const callableProperties = lazy(() => functionPropertiesOf('CallableFunction'))
+  const newableProperties = lazy(() => functionPropertiesOf('NewableFunction'))
+
+  const apparentPropertiesOf = (type: UnstableType) => {
+    const apparent = unstable('getApparentType')(type)
+    const hasSignatures = (kind: string | number | undefined) =>
+      (unstable('getSignaturesOfType')(apparent, kind) as readonly unknown[]).length > 0
+    const added = (() => {
+      if (hasSignatures(callKind)) return callableProperties()
+      return hasSignatures(constructKind) ? newableProperties() : []
+    })()
+    const properties = toSymbols(unstable('getPropertiesOfType')(apparent))
+    const own = new Set(properties.map(({ escapedName }) => escapedName))
+    return [...properties, ...added.filter(({ escapedName }) => !own.has(escapedName))]
+  }
+
+  const uniqueSymbolNameOf = (type: UnstableType) => {
+    const symbol = type.getSymbol() as UnstableSymbol
+    return `__@${symbol.escapedName}@${symbol.id}`
+  }
+
   const kindSpecificMembersOf = (type: UnstableType, tests: TypeTests) => ({
     getTypes: () => type.getTypes()?.map(toType),
     ...(tests.isIntrinsicType() && { intrinsicName: type.intrinsicName }),
@@ -243,7 +296,16 @@ export const createUnstableChecker = (
       getObjectType: () => toType(type.getObjectType()),
       getIndexType: () => toType(type.getIndexType()),
     }),
+    ...(tests.isUniqueESSymbolType() && { escapedName: uniqueSymbolNameOf(type) }),
+    ...(tests.isObjectType() && { objectFlags: objectFlagsOf(type.objectFlags ?? 0) }),
+    ...(tests.isMappedType() && {
+      getTypeParameter: unavailable('getTypeParameter'),
+      getConstraintType: unavailable('getConstraintType'),
+      getNameType: unavailable('getNameType'),
+      getTemplateType: unavailable('getTemplateType'),
+    }),
     ...(tests.isConditionalType() && {
+      getRoot: unavailable('getRoot'),
       getCheckType: () => toType(type.getCheckType()),
       getExtendsType: () => toType(type.getExtendsType()),
       getTrueType: () => toType(type.getTrueType()),
@@ -297,6 +359,8 @@ export const createUnstableChecker = (
         getProperties: () => toSymbols(unstable('getPropertiesOfType')(type)),
         getProperty: (propertyName) =>
           toOptionalSymbol(unstable('getPropertyOfType')(type, propertyName)),
+        getApparentProperties: () => apparentPropertiesOf(type),
+        getReducedType: () => toType(reducedTypeOf(type)),
         getApparentType: () => toType(unstable('getApparentType')(type) as UnstableType),
         getCallSignatures: () => toSignatures(unstable('getSignaturesOfType')(type, callKind)),
         getConstructSignatures: () =>

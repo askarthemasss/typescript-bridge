@@ -11,6 +11,7 @@ export type {
   Checker,
   CheckerMethod,
   ConditionalType,
+  ConditionalTypeRoot,
   FreshableType,
   GenericType,
   IndexedAccessType,
@@ -21,8 +22,10 @@ export type {
   IntrinsicType,
   JSDocTagInfo,
   LiteralType,
+  MappedType,
   NodeHandle,
   NumberLiteralType,
+  ObjectType,
   Project,
   Signature,
   StringLiteralType,
@@ -33,11 +36,13 @@ export type {
   TupleType,
   TupleTypeReference,
   Type,
+  TypeAlias,
   TypeParameter,
   TypePredicate,
   TypeReference,
   UnionOrIntersectionType,
   UnionType,
+  UniqueESSymbolType,
 } from './checker'
 export { UnavailableError } from './checker'
 export type { CompilerOptions } from './compilerOptions'
