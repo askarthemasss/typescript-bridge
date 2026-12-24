@@ -14,11 +14,15 @@ export type { Capability, CheckerFeature, Feature } from './capability'
 export type {
   CheckerMethod,
   IndexInfo,
+  IntersectionType,
   NodeHandle,
   Signature,
   Symbol,
+  TemplateLiteralType,
   Type,
   TypePredicate,
+  UnionOrIntersectionType,
+  UnionType,
 } from './checker'
 export { UnavailableError } from './checker'
 export type { CompilerOptions } from './compilerOptions'
