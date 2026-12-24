@@ -397,6 +397,12 @@ export type Checker = {
   getTypeAtLocation: (node: Node) => Type
   getTypeOfSymbol: (symbol: Symbol) => Type
   getTypeOfSymbolAtLocation: (symbol: Symbol, location: Node) => Type
+  /**
+   * The type of a symbol, without the `undefined` that stands for a missing optional property under `exactOptionalPropertyTypes`.
+   *
+   * @throws {UnavailableError} On TypeScript 7.0, for a property that has two or more types left.
+   */
+  getNonMissingTypeOfSymbol: (symbol: Symbol) => Type
   getDeclaredTypeOfSymbol: (symbol: Symbol) => Type
   getTypeFromTypeNode: (node: TypeNode) => Type
   getContextualType: (node: Expression) => Type | undefined
@@ -408,12 +414,34 @@ export type Checker = {
     node: ObjectLiteralExpression | ArrayLiteralExpression,
   ) => Type | undefined
   getShorthandAssignmentValueSymbol: (node: Node) => Symbol | undefined
+  /** The two symbols of a constructor parameter that declares a property, such as `private name: string`. */
+  getSymbolsOfParameterPropertyDeclaration: (node: ParameterDeclaration) => {
+    parameter: Symbol
+    property: Symbol
+  }
+  /** The value that the text of an identifier refers to where it is written. */
+  getResolvedSymbol: (node: Identifier) => Symbol | undefined
+  /** The modules declared by name, such as `declare module "name"`. Unavailable on TypeScript 7.0. */
+  getAmbientModules: () => readonly Symbol[]
   getExportSpecifierLocalTargetSymbol: (node: Node) => Symbol | undefined
   getPropertySymbolOfDestructuringAssignment: (location: Identifier) => Symbol | undefined
   getJsxIntrinsicTagNamesAt: (location: Node) => readonly Symbol[]
   getAliasedSymbol: (symbol: Symbol) => Symbol
   getImmediateAliasedSymbol: (symbol: Symbol) => Symbol | undefined
   getExportSymbolOfSymbol: (symbol: Symbol) => Symbol
+  /**
+   * The symbol of the generic declaration, for a member of an instantiated type such as `Box<string>`.
+   *
+   * @throws {UnavailableError} On TypeScript 7.0, for such a member of an anonymous type.
+   */
+  getTargetSymbol: (symbol: Symbol) => Symbol
+  /**
+   * The flags of the symbol and, for an alias, of everything it stands for.
+   *
+   * @param excludeTypeOnlyMeanings - Whether to stop at an alias that is only a type, such as one from `import type`.
+   * @throws {UnavailableError} On TypeScript 7.0, for an alias with `excludeTypeOnlyMeanings`.
+   */
+  getSymbolFlags: (symbol: Symbol, excludeTypeOnlyMeanings?: boolean) => SymbolFlags
   getExportsOfModule: (symbol: Symbol) => readonly Symbol[]
   getMemberInModuleExports: (symbol: Symbol, name: string) => Symbol | undefined
   getRootSymbols: (symbol: Symbol) => readonly Symbol[]
@@ -445,8 +473,17 @@ export type Checker = {
   getParameterType: (signature: Signature, index: number) => Type
   getTypeArgumentsForResolvedSignature: (signature: Signature) => readonly Type[]
   getTypePredicateOfSignature: (signature: Signature) => TypePredicate | undefined
+  /** The element type of the rest parameter, or `any` without one. */
+  getRestTypeOfSignature: (signature: Signature) => Type
+  /** Whether this is what `getResolvedSignature` returns for a call that cannot be resolved. */
+  isUnknownSignature: (signature: Signature) => boolean
   getBaseTypes: (type: Type) => readonly Type[]
   getApparentType: (type: Type) => Type
+  /** The same as `type.getReducedType()`. */
+  getReducedType: (type: Type) => Type
+  getConstraintOfTypeParameter: (type: TypeParameter) => Type | undefined
+  /** Unavailable on TypeScript 7.0. */
+  getDefaultFromTypeParameter: (type: TypeParameter) => Type | undefined
   getBaseTypeOfLiteralType: (type: Type) => Type
   getNonNullableType: (type: Type) => Type
   getNullableType: (type: Type, flags: TypeFlags) => Type
@@ -457,6 +494,8 @@ export type Checker = {
   isTypeAssignableTo: (source: Type, target: Type) => boolean
   isArrayType: (type: Type) => boolean
   isTupleType: (type: Type) => boolean
+  /** Whether this is the generic type that tuples of one shape refer to. */
+  isTupleTypeTarget: (type: Type) => boolean
   isArrayLikeType: (type: Type) => boolean
   isOptionalParameter: (node: ParameterDeclaration) => boolean
   isValidPropertyAccess: (
@@ -464,9 +503,13 @@ export type Checker = {
     propertyName: string,
   ) => boolean
   isImplementationOfOverload: (node: Node) => boolean
+  /** Whether the type of an expression depends on its context, as that of a function with untyped parameters does. */
+  isContextSensitive: (node: Node) => boolean
   isUnknownSymbol: (symbol: Symbol) => boolean
   isUndefinedSymbol: (symbol: Symbol) => boolean
   isArgumentsSymbol: (symbol: Symbol) => boolean
+  /** Whether this cannot be assigned to: a `readonly` property, a `const`, an enum member or an accessor without a setter. */
+  isReadonlySymbol: (symbol: Symbol) => boolean
   getConstantValue: (node: Node) => string | number | undefined
   getDocumentationCommentOfSymbol: (symbol: Symbol) => string
   /**
@@ -501,6 +544,11 @@ export type Checker = {
   ) => string
   signatureToString: (
     signature: Signature,
+    enclosingDeclaration?: Node,
+    flags?: TypeFormatFlags,
+  ) => string
+  typePredicateToString: (
+    predicate: TypePredicate,
     enclosingDeclaration?: Node,
     flags?: TypeFormatFlags,
   ) => string

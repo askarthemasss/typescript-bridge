@@ -47,7 +47,13 @@ type ObjectKindOf<T> = [T] extends [CheckerSymbol]
           ? 'typePredicate'
           : never
 
-type ResultKindOf<T> = [T] extends [string | number | boolean | undefined]
+type ResultKindOf<T> = [T] extends [
+  | string
+  | number
+  | boolean
+  | undefined
+  | ReturnType<Checker['getSymbolsOfParameterPropertyDeclaration']>,
+]
   ? 'value'
   : [T] extends [readonly (infer Item)[]]
     ? [ObjectKindOf<Item>] extends [never]
@@ -77,18 +83,24 @@ export const checkerMethodKinds = {
   getTypeAtLocation: { args: ['node'], result: 'type' },
   getTypeOfSymbol: { args: ['symbol'], result: 'type' },
   getTypeOfSymbolAtLocation: { args: ['symbol', 'node'], result: 'type' },
+  getNonMissingTypeOfSymbol: { args: ['symbol'], result: 'type' },
   getDeclaredTypeOfSymbol: { args: ['symbol'], result: 'type' },
   getTypeFromTypeNode: { args: ['node'], result: 'type' },
   getContextualType: { args: ['node'], result: 'type?' },
   getContextualTypeForArgumentAtIndex: { args: ['node', 'value'], result: 'type?' },
   getTypeOfAssignmentPattern: { args: ['node'], result: 'type?' },
   getShorthandAssignmentValueSymbol: { args: ['node'], result: 'symbol?' },
+  getSymbolsOfParameterPropertyDeclaration: { args: ['node'], result: 'value' },
+  getResolvedSymbol: { args: ['node'], result: 'symbol?' },
+  getAmbientModules: { args: [], result: 'symbol[]' },
   getExportSpecifierLocalTargetSymbol: { args: ['node'], result: 'symbol?' },
   getPropertySymbolOfDestructuringAssignment: { args: ['node'], result: 'symbol?' },
   getJsxIntrinsicTagNamesAt: { args: ['node'], result: 'symbol[]' },
   getAliasedSymbol: { args: ['symbol'], result: 'symbol' },
   getImmediateAliasedSymbol: { args: ['symbol'], result: 'symbol?' },
   getExportSymbolOfSymbol: { args: ['symbol'], result: 'symbol' },
+  getTargetSymbol: { args: ['symbol'], result: 'symbol' },
+  getSymbolFlags: { args: ['symbol', 'value'], result: 'value' },
   getExportsOfModule: { args: ['symbol'], result: 'symbol[]' },
   getMemberInModuleExports: { args: ['symbol', 'value'], result: 'symbol?' },
   getRootSymbols: { args: ['symbol'], result: 'symbol[]' },
@@ -111,8 +123,13 @@ export const checkerMethodKinds = {
   getParameterType: { args: ['signature', 'value'], result: 'type' },
   getTypeArgumentsForResolvedSignature: { args: ['signature'], result: 'type[]' },
   getTypePredicateOfSignature: { args: ['signature'], result: 'typePredicate?' },
+  getRestTypeOfSignature: { args: ['signature'], result: 'type' },
+  isUnknownSignature: { args: ['signature'], result: 'value' },
   getBaseTypes: { args: ['type'], result: 'type[]' },
   getApparentType: { args: ['type'], result: 'type' },
+  getReducedType: { args: ['type'], result: 'type' },
+  getConstraintOfTypeParameter: { args: ['type'], result: 'type?' },
+  getDefaultFromTypeParameter: { args: ['type'], result: 'type?' },
   getBaseTypeOfLiteralType: { args: ['type'], result: 'type' },
   getNonNullableType: { args: ['type'], result: 'type' },
   getNullableType: { args: ['type', 'typeFlags'], result: 'type' },
@@ -123,13 +140,16 @@ export const checkerMethodKinds = {
   isTypeAssignableTo: { args: ['type', 'type'], result: 'value' },
   isArrayType: { args: ['type'], result: 'value' },
   isTupleType: { args: ['type'], result: 'value' },
+  isTupleTypeTarget: { args: ['type'], result: 'value' },
   isArrayLikeType: { args: ['type'], result: 'value' },
   isOptionalParameter: { args: ['node'], result: 'value' },
   isValidPropertyAccess: { args: ['node', 'value'], result: 'value' },
   isImplementationOfOverload: { args: ['node'], result: 'value' },
+  isContextSensitive: { args: ['node'], result: 'value' },
   isUnknownSymbol: { args: ['symbol'], result: 'value' },
   isUndefinedSymbol: { args: ['symbol'], result: 'value' },
   isArgumentsSymbol: { args: ['symbol'], result: 'value' },
+  isReadonlySymbol: { args: ['symbol'], result: 'value' },
   getConstantValue: { args: ['node'], result: 'value' },
   getDocumentationCommentOfSymbol: { args: ['symbol'], result: 'value' },
   getJsDocTagsOfSymbol: { args: ['symbol'], result: 'value' },
@@ -156,6 +176,7 @@ export const checkerMethodKinds = {
     result: 'value',
   },
   signatureToString: { args: ['signature', 'node', 'typeFormatFlags'], result: 'value' },
+  typePredicateToString: { args: ['value', 'node', 'typeFormatFlags'], result: 'value' },
 } as const satisfies { readonly [Method in CheckerMethod]: MethodKinds<Checker[Method]> }
 
 type Kinds = (typeof checkerMethodKinds)[CheckerMethod]
