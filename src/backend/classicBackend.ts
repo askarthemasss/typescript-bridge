@@ -24,6 +24,7 @@ import type {
   ReadConfigFileResponse,
 } from '../program'
 import { toFileName } from '../toFileName'
+import { toPlainJson } from '../toPlainJson'
 import { withoutUndefined } from '../withoutUndefined'
 import { classicCheckerCapability, createClassicChecker } from './classicChecker'
 import type {
@@ -350,7 +351,7 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
       fileNames: parsed.fileNames,
       options: markFromConfigFile(fromClassicOptions(parsed.options)),
       errors: fromClassicDiagnostics(parsed.errors),
-      ...configFileFields(parsed.raw, configFileName),
+      ...configFileFields(toPlainJson(parsed.raw), configFileName),
     })
   }
 
@@ -359,7 +360,7 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
     error,
   }: ClassicReadConfigFileResult): ReadConfigFileResponse =>
     withoutUndefined({
-      config: config ?? {},
+      config: toPlainJson(config ?? {}),
       error: error && fromClassicDiagnostics([error])[0],
     })
 
@@ -395,7 +396,7 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
       fileNames: parsed.fileNames,
       options: markFromConfigFile(fromClassicOptions(parsed.options)),
       errors: fromClassicDiagnostics(errors),
-      ...configFileFields(parsed.raw, sourceFile.fileName),
+      ...configFileFields(toPlainJson(parsed.raw), sourceFile.fileName),
     })
   }
 

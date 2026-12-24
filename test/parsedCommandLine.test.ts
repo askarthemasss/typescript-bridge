@@ -24,6 +24,8 @@ write(
 write('base/template.json', `{ "include": ["\${configDir}/own"], "files": ["b.ts"] }`)
 write('base/deep/middle.json', '{ "extends": "../tsconfig.json", "include": ["d/*.ts"] }')
 write('base/back.json', '{ "extends": "../extends-in-a-circle.json", "compileOnSave": true }')
+write('base/circle-a.json', '{ "extends": "./circle-b.json", "include": ["a"] }')
+write('base/circle-b.json', '{ "extends": "./circle-a.json", "exclude": ["b"] }')
 // Resolved through its package.json, whose `tsconfig` field names another file.
 write('node_modules/shared/package.json', '{ "name": "shared", "tsconfig": "nested/custom.json" }')
 write('node_modules/shared/nested/custom.json', '{ "compileOnSave": true, "files": ["p.ts"] }')
@@ -52,6 +54,11 @@ const configs = {
   'extends-itself.json': '{ "extends": "./extends-itself.json", "files": ["a.ts"] }',
   'extends-in-a-circle.json': '{ "extends": "./base/back.json", "files": ["a.ts"] }',
   'extends-template.json': '{ "extends": "./base/template.json" }',
+  'proto-key.json':
+    '{ "files": ["a.ts"], "__proto__": { "compileOnSave": true, "references": [{ "path": "./lib" }] }, "typeAcquisition": { "__proto__": { "enable": true } } }',
+  // The second path to `middle.json` is outside the circle.
+  'extends-circle-twice.json':
+    '{ "extends": ["./base/circle-a.json", "./base/circle-b.json"], "files": ["a.ts"] }',
   'extends-list.json':
     '{ "extends": ["./base/tsconfig.json", "./base/deep/middle.json", "shared"] }',
 }
@@ -62,10 +69,12 @@ const answersOf = (version: string, config: Config) => {
   using api = new API({ cwd: project, typescript: `typescript-${version}` })
   const { raw, compileOnSave, projectReferences, typeAcquisition, errors } =
     api.parseConfigFile(config)
-  // TypeScript 7.0 does not return from opening a project whose configs extend each other.
+  // TypeScript 7.0 does not return from opening a project whose configs extend each other, so
+  // the bridge reports the first circle itself, and only that one.
   const circularity = errors
     .filter(({ code }) => code === 18000)
     .map(({ pos, end }) => ({ pos, end }))
+    .slice(0, 1)
   return { raw, compileOnSave, projectReferences, typeAcquisition, circularity }
 }
 const names = Object.keys(configs) as Config[]
@@ -73,6 +82,7 @@ const names = Object.keys(configs) as Config[]
 const unsupported: Partial<Record<Config, readonly string[]>> = {
   // Lists came with TypeScript 5.0, `${configDir}` with 5.5.
   'extends-list.json': ['4.9'],
+  'extends-circle-twice.json': ['4.9'],
   'extends-template.json': ['4.9', '5.0'],
   // TypeScript 7.0 crashes on it.
   'invalid-references.json': ['7.0'],

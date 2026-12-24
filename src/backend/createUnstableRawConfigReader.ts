@@ -23,9 +23,26 @@ export const createUnstableRawConfigReader = (
   readText: (fileName: string) => string,
 ) => {
   type Result = { raw: RawConfig | undefined; circularity: readonly string[] | undefined }
-  const read = (configFileName: string, extendedBy: readonly string[]): Result => {
+  const read = (
+    configFileName: string,
+    extendedBy: readonly string[],
+    finished: Map<string, Result>,
+  ): Result => {
     const chain = [...extendedBy, configFileName]
     if (extendedBy.includes(configFileName)) return { raw: undefined, circularity: chain }
+    // Configs that share their bases would otherwise have them read once per path that leads
+    // there, which doubles with every level of `extends` lists.
+    const known = finished.get(configFileName)
+    if (known !== undefined) return known
+    const result = readUnfinished(configFileName, chain, finished)
+    finished.set(configFileName, result)
+    return result
+  }
+  const readUnfinished = (
+    configFileName: string,
+    chain: readonly string[],
+    finished: Map<string, Result>,
+  ): Result => {
     const own = parseConfigText(readText(configFileName)).config
     if (own === undefined) return { raw: undefined, circularity: undefined }
     const directory = dirname(configFileName)
@@ -34,7 +51,7 @@ export const createUnstableRawConfigReader = (
       const baseFileName = resolveExtended(specifier, directory)
       if (baseFileName === undefined) return []
       const baseDirectory = relative(directory, dirname(baseFileName)).split(sep).join('/')
-      const { raw = {}, circularity } = read(baseFileName, chain)
+      const { raw = {}, circularity } = read(baseFileName, chain, finished)
       return [{ raw, circularity, baseDirectory }]
     })
     const merged = { ...own }
@@ -56,5 +73,5 @@ export const createUnstableRawConfigReader = (
       circularity: bases.find(({ circularity }) => circularity !== undefined)?.circularity,
     }
   }
-  return (configFileName: string) => read(configFileName, [])
+  return (configFileName: string) => read(configFileName, [], new Map())
 }

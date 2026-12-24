@@ -185,8 +185,10 @@ const rekindedProperty = (kind: SyntaxKind, property: string) => {
   }
 }
 
-// Comments may sit between the last element and the comma.
-const startsWithComma = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*,/
+// Comments may sit between the last element and the comma. A comment can only match in one way:
+// without the lookahead it could also run on to the end of a later one, and text without a comma, which
+// a syntax error leaves here, would take time exponential in the number of comments.
+const startsWithComma = /^(?:\s|\/\/[^\n]*\n|\/\*(?:(?!\*\/)[\s\S])*?\*\/)*,/
 
 /**
  * Presents the syntax trees of TypeScript 4.9 to 7.0 with the shape and numbers of

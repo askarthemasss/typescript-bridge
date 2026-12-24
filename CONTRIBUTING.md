@@ -46,6 +46,8 @@ After updating the `typescript-7.1` alias, run `npm run sync:typescript-files` t
 
 The npm aliases in `package.json` (such as `typescript-4.9` and `typescript-7.1`) install multiple compiler versions side by side. When adding a fixture, use the compiler as the reference. For example, [conformance.test.ts](test/conformance.test.ts) compares diagnostics with each version’s own `tsc`, and [checker.test.ts](test/checker.test.ts) compares checker results with those produced by 7.1 on the same fixture.
 
+Source files, tsconfigs, file names and URIs may come from people the user of the package does not trust. [untrustedInput.test.ts](test/untrustedInput.test.ts) and [lifecycle.test.ts](test/lifecycle.test.ts) generate such input and orders of calls with fast-check, and [regularExpressions.test.ts](test/regularExpressions.test.ts) rejects regular expressions in `src` that can take more than linear time. A failure of a generated case prints its seed and the smallest input that fails. Add that input to an ordinary test when you fix it.
+
 After building, use the installed aliases to exercise the CommonJS and ESM bundles locally. To test the package as a consumer would install it, pass version numbers to the tarball check. It installs the packed archive in a temporary project and checks its exports, schemas and declarations.
 
 ```sh

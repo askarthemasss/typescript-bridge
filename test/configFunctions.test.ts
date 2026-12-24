@@ -41,6 +41,8 @@ const texts = {
   'list.json': '["a.ts"]',
   'string.json': '// A comment.\n"a.ts"',
   'invalid-option.json': '{ "compilerOptions": { "target": "nope" } }',
+  'proto-key.json':
+    '{ "files": ["a.ts"], "__proto__": { "compileOnSave": true, "list": [{ "__proto__": { "a": 1 } }] } }',
 }
 type TextName = keyof typeof texts
 const textNames = Object.keys(texts) as TextName[]
