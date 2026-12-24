@@ -58,6 +58,16 @@ export type ClassicType = {
   getNumberIndexType: () => ClassicType | undefined
   getBaseTypes: () => readonly ClassicType[] | undefined
   intrinsicName?: string
+  value?: string | number | { negative: boolean; base10Value: string }
+  freshType?: ClassicType
+  regularType?: ClassicType
+  objectType?: ClassicType
+  indexType?: ClassicType
+  checkType?: ClassicType
+  extendsType?: ClassicType
+  resolvedTrueType?: ClassicType
+  resolvedFalseType?: ClassicType
+  baseType?: ClassicType
   target?: ClassicType
   /** The `T` of `keyof T` and `Uppercase<T>`. */
   type?: ClassicType
@@ -110,6 +120,7 @@ export type ClassicCheckerTypeScript = {
   TypeFlags: EnumObject
   ObjectFlags: EnumObject
   ElementFlags: EnumObject
+  NodeBuilderFlags: EnumObject
   SignatureFlags: EnumObject
   TypeFormatFlags: EnumObject
   SymbolFormatFlags: EnumObject
@@ -138,6 +149,7 @@ export const createClassicChecker = (
     TypePredicateKind,
     TypePredicateKind.Identifier,
   )
+  const writeOutAlias = ts.NodeBuilderFlags.InTypeAlias as number
   const hasRestParameter = ts.SignatureFlags.HasRestParameter as number
 
   const classic = createMethodLookup(checker, ts.version)
@@ -209,8 +221,41 @@ export const createClassicChecker = (
     return isPlaceholder ? undefined : toOptionalType(constraint)
   }
 
+  const literalValueOf = ({ value, intrinsicName }: ClassicType) => {
+    if (value === undefined) return intrinsicName === 'true'
+    if (typeof value !== 'object') return value
+    const magnitude = BigInt(value.base10Value)
+    return value.negative ? -magnitude : magnitude
+  }
+
+  const branchOf = (type: ClassicType, branch: 'resolvedTrueType' | 'resolvedFalseType') => {
+    // Only writing the type out makes TypeScript fill in both branches.
+    if (type[branch] === undefined) classic('typeToTypeNode')(type, undefined, writeOutAlias)
+    return toType(type[branch] as ClassicType)
+  }
+
   const kindSpecificMembersOf = (type: ClassicType, tests: TypeTests) => ({
     getTypes: () => type.types?.map(toType),
+    ...(tests.isIntrinsicType() && { intrinsicName: type.intrinsicName }),
+    ...(tests.isLiteralType() && {
+      value: literalValueOf(type),
+      getFreshType: () => toOptionalType(type.freshType),
+      getRegularType: () => toOptionalType(type.regularType),
+    }),
+    ...(tests.isIndexedAccessType() && {
+      getObjectType: () => toOptionalType(type.objectType),
+      getIndexType: () => toOptionalType(type.indexType),
+    }),
+    ...(tests.isConditionalType() && {
+      getCheckType: () => toOptionalType(type.checkType),
+      getExtendsType: () => toOptionalType(type.extendsType),
+      getTrueType: () => branchOf(type, 'resolvedTrueType'),
+      getFalseType: () => branchOf(type, 'resolvedFalseType'),
+    }),
+    ...(tests.isSubstitutionType() && {
+      getBaseType: () => toOptionalType(type.baseType),
+      getConstraint: () => toOptionalType(type.constraint),
+    }),
     ...(tests.isUnionType() && { getOrigin: () => toOptionalType(type.origin) }),
     ...(tests.isTemplateLiteralType() && { texts: type.texts }),
     ...(tests.isTypeReference() && { getTarget: () => toOptionalType(type.target) }),

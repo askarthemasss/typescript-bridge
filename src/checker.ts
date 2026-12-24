@@ -71,14 +71,14 @@ export interface Type {
   isTemplateLiteralType(): this is TemplateLiteralType
   isObjectType: () => boolean
   /** Whether this is a built-in type such as `string`, `any` or `never`. */
-  isIntrinsicType: () => boolean
+  isIntrinsicType(): this is IntrinsicType
   /** Whether this stands for a type that could not be determined, such as an unresolved name. */
   isErrorType: () => boolean
-  isLiteralType: () => boolean
-  isStringLiteralType: () => boolean
-  isNumberLiteralType: () => boolean
-  isBigIntLiteralType: () => boolean
-  isBooleanLiteralType: () => boolean
+  isLiteralType(): this is LiteralType
+  isStringLiteralType(): this is StringLiteralType
+  isNumberLiteralType(): this is NumberLiteralType
+  isBigIntLiteralType(): this is BigIntLiteralType
+  isBooleanLiteralType(): this is BooleanLiteralType
   isUniqueESSymbolType: () => boolean
   isTypeReference(): this is TypeReference
   /** Whether this is a tuple, such as `[string, number]`. */
@@ -90,11 +90,44 @@ export interface Type {
   isTypeParameter(): this is TypeParameter
   /** Whether this is a `keyof T` that depends on a type parameter. */
   isIndexType(): this is IndexType
-  isIndexedAccessType: () => boolean
-  isConditionalType: () => boolean
-  isSubstitutionType: () => boolean
+  isIndexedAccessType(): this is IndexedAccessType
+  isConditionalType(): this is ConditionalType
+  isSubstitutionType(): this is SubstitutionType
   /** Whether this is an intrinsic string type such as `Uppercase<T>`. */
   isStringMappingType(): this is StringMappingType
+}
+
+/** A built-in type such as `string`, `any` or `never`. */
+export interface IntrinsicType extends Type {
+  /** The name, which is `error` for a type that could not be determined. */
+  readonly intrinsicName: string
+}
+
+/** A literal type, which is fresh where the literal itself is written, and regular elsewhere. */
+export interface FreshableType extends Type {
+  /** The fresh version, if TypeScript has needed it so far. */
+  getFreshType(): FreshableType | undefined
+  getRegularType(): FreshableType | undefined
+}
+
+export interface LiteralType extends FreshableType {
+  readonly value: string | number | boolean | bigint
+}
+
+export interface StringLiteralType extends LiteralType {
+  readonly value: string
+}
+
+export interface NumberLiteralType extends LiteralType {
+  readonly value: number
+}
+
+export interface BigIntLiteralType extends LiteralType {
+  readonly value: bigint
+}
+
+export interface BooleanLiteralType extends LiteralType {
+  readonly value: boolean
 }
 
 export interface UnionOrIntersectionType extends Type {
@@ -197,6 +230,33 @@ export interface IndexType extends Type {
 export interface StringMappingType extends Type {
   /** The `T` of `Uppercase<T>`. */
   getTarget(): Type
+}
+
+/** An indexed access that depends on a type parameter, such as `T[K]`. */
+export interface IndexedAccessType extends Type {
+  /** The `T` of `T[K]`. */
+  getObjectType(): Type
+  /** The `K` of `T[K]`. */
+  getIndexType(): Type
+}
+
+/** A conditional type that depends on a type parameter, such as `T extends U ? X : Y`. */
+export interface ConditionalType extends Type {
+  /** The `T` of `T extends U ? X : Y`. */
+  getCheckType(): Type
+  /** The `U` of `T extends U ? X : Y`. */
+  getExtendsType(): Type
+  /** The `X` of `T extends U ? X : Y`. */
+  getTrueType(): Type
+  /** The `Y` of `T extends U ? X : Y`. */
+  getFalseType(): Type
+}
+
+/** A type parameter in the true branch of a conditional type, which is known to meet its condition. */
+export interface SubstitutionType extends Type {
+  getBaseType(): Type
+  /** What the condition says about the type. */
+  getConstraint(): Type
 }
 
 export type Signature = {

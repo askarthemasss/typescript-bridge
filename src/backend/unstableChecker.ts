@@ -55,11 +55,25 @@ type UnstableType = {
   objectFlags?: number
   texts?: readonly string[]
   isThisType?: boolean
+  intrinsicName?: string
+  value?: string | number | boolean | bigint
+  freshType?: number
+  regularType?: number
   elementFlags?: readonly number[]
   fixedLength?: number
   readonly?: boolean
   getTypes: () => readonly UnstableType[] | undefined
   getTarget: () => UnstableType
+  getFreshType: () => UnstableType
+  getRegularType: () => UnstableType
+  getObjectType: () => UnstableType
+  getIndexType: () => UnstableType
+  getCheckType: () => UnstableType
+  getExtendsType: () => UnstableType
+  getTrueType: () => UnstableType
+  getFalseType: () => UnstableType
+  getBaseType: () => UnstableType
+  getConstraint: () => UnstableType
   getTypeParameters: () => readonly UnstableType[]
   getOuterTypeParameters: () => readonly UnstableType[]
   getLocalTypeParameters: () => readonly UnstableType[]
@@ -213,6 +227,26 @@ export const createUnstableChecker = (
 
   const kindSpecificMembersOf = (type: UnstableType, tests: TypeTests) => ({
     getTypes: () => type.getTypes()?.map(toType),
+    ...(tests.isIntrinsicType() && { intrinsicName: type.intrinsicName }),
+    ...(tests.isLiteralType() && {
+      value: type.value,
+      getFreshType: () => toOptionalType(type.freshType && type.getFreshType()),
+      getRegularType: () => toOptionalType(type.regularType && type.getRegularType()),
+    }),
+    ...(tests.isIndexedAccessType() && {
+      getObjectType: () => toType(type.getObjectType()),
+      getIndexType: () => toType(type.getIndexType()),
+    }),
+    ...(tests.isConditionalType() && {
+      getCheckType: () => toType(type.getCheckType()),
+      getExtendsType: () => toType(type.getExtendsType()),
+      getTrueType: () => toType(type.getTrueType()),
+      getFalseType: () => toType(type.getFalseType()),
+    }),
+    ...(tests.isSubstitutionType() && {
+      getBaseType: () => toType(type.getBaseType()),
+      getConstraint: () => toType(type.getConstraint()),
+    }),
     ...(tests.isUnionType() && { getOrigin: unavailable('getOrigin') }),
     ...(tests.isTemplateLiteralType() && { texts: type.texts }),
     ...((tests.isTypeReference() || tests.isIndexType() || tests.isStringMappingType()) && {
