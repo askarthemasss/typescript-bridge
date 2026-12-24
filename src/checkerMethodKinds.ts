@@ -50,7 +50,9 @@ type ObjectKindOf<T> = [T] extends [CheckerSymbol]
 type ResultKindOf<T> = [T] extends [string | number | boolean | undefined]
   ? 'value'
   : [T] extends [readonly (infer Item)[]]
-    ? `${ObjectKindOf<Item>}[]`
+    ? [ObjectKindOf<Item>] extends [never]
+      ? 'value'
+      : `${ObjectKindOf<Item>}[]`
     : undefined extends T
       ? `${ObjectKindOf<NonNullable<T>>}?`
       : ObjectKindOf<T>
@@ -130,6 +132,7 @@ export const checkerMethodKinds = {
   isArgumentsSymbol: { args: ['symbol'], result: 'value' },
   getConstantValue: { args: ['node'], result: 'value' },
   getDocumentationCommentOfSymbol: { args: ['symbol'], result: 'value' },
+  getJsDocTagsOfSymbol: { args: ['symbol'], result: 'value' },
   getAnyType: { args: [], result: 'type' },
   getStringType: { args: [], result: 'type' },
   getNumberType: { args: [], result: 'type' },

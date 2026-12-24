@@ -84,6 +84,10 @@ type UnstableSignature = {
   id: number
   declaration?: UnstableNodeHandle
   hasRestParameter: boolean
+  isConstruct: boolean
+  isAbstract: boolean
+  target?: number
+  getTarget: () => UnstableSignature
   getTypeParameters: () => readonly UnstableType[] | undefined
   getParameters: () => readonly UnstableSymbol[]
   getThisParameter: () => UnstableSymbol | undefined
@@ -206,6 +210,8 @@ export const createUnstableChecker = (
       getMembers: () => tableOf(symbol.getMembers()),
       getExports: () => tableOf(symbol.getExports()),
       getExportSymbol: () => toSymbol(symbol.getExportSymbol()),
+      getJsDocTags: (given) => given.getJsDocTagsOfSymbol(toSymbol(symbol)),
+      getDocumentationComment: (given) => given.getDocumentationCommentOfSymbol(toSymbol(symbol)),
     }),
     ensureAlive,
   )
@@ -319,10 +325,28 @@ export const createUnstableChecker = (
         return optionalHandleOf(signature.declaration)
       },
       hasRestParameter: signature.hasRestParameter,
+      isConstruct: signature.isConstruct,
+      isAbstract: signature.isAbstract,
       getTypeParameters: () => (signature.getTypeParameters() ?? []).map(toType),
       getParameters: () => signature.getParameters().map(toSymbol),
       getThisParameter: () => toOptionalSymbol(signature.getThisParameter()),
       getReturnType: () => toType(unstable('getReturnTypeOfSignature')(signature) as UnstableType),
+      getTarget: () =>
+        signature.target === undefined ? undefined : toSignature(signature.getTarget()),
+      getTypeArguments: () =>
+        (
+          unstable('getTypeArgumentsForResolvedSignature')(signature) as readonly UnstableType[]
+        ).map(toType),
+      getTypeParameterAtPosition: (position) => {
+        const type = toType(unstable('getParameterType')(signature, position) as UnstableType)
+        // 7.1 answers `keyof` of the class here, which 7.0 has no way to build.
+        if (type.isIndexType()) {
+          const target = type.getTarget()
+          if (target.isTypeParameter() && target.isThisType)
+            throw new UnavailableError('signature.getTypeParameterAtPosition', version)
+        }
+        return type
+      },
     }),
     ensureAlive,
   )

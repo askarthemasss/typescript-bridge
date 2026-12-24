@@ -24,6 +24,7 @@ export type {
   InterfaceType,
   IntersectionType,
   IntrinsicType,
+  JSDocTagInfo,
   LiteralType,
   NodeHandle,
   NumberLiteralType,
