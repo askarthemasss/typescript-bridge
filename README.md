@@ -13,6 +13,8 @@
 [![npm unpacked size](https://img.shields.io/npm/unpacked-size/typescript-bridge)](https://www.npmjs.com/package/typescript-bridge?activeTab=code)
 [![GitHub](https://img.shields.io/github/license/betterlib/typescript-bridge)](https://github.com/betterlib/typescript-bridge/blob/main/LICENSE)
 
+typescript-bridge is like Babel, but for the TypeScript compiler API instead of syntax. Write your tool against the TypeScript 7.1 API once, and it runs on the older versions your users have installed. The bridge adapts the API at run time and never transforms source code.
+
 ## Install
 
 ```sh
@@ -21,7 +23,7 @@ npm install typescript-bridge
 
 ## Usage
 
-Write against the TypeScript 7.1 API once, and run it on whichever TypeScript your users have installed.
+This prints the type errors of a project:
 
 ```ts
 import { API } from 'typescript-bridge/sync'
