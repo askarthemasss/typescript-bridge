@@ -16,6 +16,7 @@ import { lazy } from '../lazy'
 import type { DocumentIdentifier } from '../program'
 import type { Declaration, Identifier } from '../typescript71/dist/ast/ast.js'
 import {
+  isExportAssignment,
   isExportSpecifier,
   isIdentifier,
   isShorthandPropertyAssignment,
@@ -38,10 +39,12 @@ import { createTypeTests, type TypeTests } from './createTypeTests'
 import { createWrapperPairs, type WrapperPairs } from './createWrapperPairs'
 import { commentToString, type DisplayPart, tagTextToString } from './displayParts'
 import { hiddenTupleParameters } from './hiddenTupleParameters'
+import { isNamelessIn71 } from './isNamelessIn71'
 import { isReadonlySymbol } from './isReadonlySymbol'
 import { isUnknownSignature } from './isUnknownSignature'
 import { atOneOrMany, oneOrMany } from './oneOrMany'
 import { positionsOf } from './positionsOf'
+import { touchingNode } from './touchingNode'
 import { typeLocationOf } from './typeLocationOf'
 
 type EnumObject = Readonly<Record<string, string | number>>
@@ -53,7 +56,10 @@ type ClassicNode = ForeignNode & {
   name?: ClassicNode
 }
 
-export type ClassicCheckerSourceFile = ClassicNode & { readonly text: string }
+export type ClassicCheckerSourceFile = ClassicNode & {
+  readonly text: string
+  readonly endOfFileToken: ClassicNode
+}
 
 export type ClassicSymbol = {
   name: string
@@ -179,6 +185,12 @@ export type ClassicCheckerTypeScript = {
   ModifierFlags: EnumObject
   getDeclarationModifierFlagsFromSymbol: (symbol: ClassicSymbol) => number
   getTouchingPropertyName: (sourceFile: ClassicCheckerSourceFile, position: number) => ClassicNode
+  skipTrivia: (
+    text: string,
+    position: number,
+    stopAfterLineBreak: boolean,
+    stopAtComments: boolean,
+  ) => number
   JsDoc: {
     getJsDocTagsFromDeclarations: (
       declarations: readonly ClassicNode[],
@@ -534,11 +546,8 @@ export const createClassicChecker = (
       : toSymbol(classic('getMergedSymbol')(declared) as ClassicSymbol)
   }
 
-  const nodeAt = (file: DocumentIdentifier, position: number) => {
-    const node = ts.getTouchingPropertyName(sourceFileOf(file), position)
-    // Between two items of a list this is the list itself, which 7.1 has no node for.
-    return ts.SyntaxKind[node.kind] === 'SyntaxList' ? (node.parent as ClassicNode) : node
-  }
+  const nodeAt = (file: DocumentIdentifier, position: number) =>
+    touchingNode(ts, sourceFileOf(file), position)
 
   const referencesIn = (sourceFile: ClassicCheckerSourceFile, symbol: CheckerSymbol) => {
     // TypeScript replaces some symbols with a merged one when it computes types.
@@ -567,8 +576,15 @@ export const createClassicChecker = (
   }
 
   const handwritten: Partial<Checker> = {
+    getSymbolAtLocation: (node) =>
+      isNamelessIn71(node)
+        ? undefined
+        : toOptionalSymbol(classic('getSymbolAtLocation')(ast.unwrap(node))),
     getTypeAtLocation: (node) => {
-      const location = ast.unwrap(typeLocationOf(node))
+      // Classic TypeScript does not count `export default value` to the declarations.
+      const exported = isExportAssignment(node) ? methods.getSymbolOfNode(node) : undefined
+      if (exported !== undefined) return methods.getTypeOfSymbol(exported)
+      const location = ast.unwrap(isNamelessIn71(node) ? node.parent.parent : typeLocationOf(node))
       // Classic TypeScript assumes declaration nodes have a parent, which a source file lacks.
       if (node.kind === SyntaxKind.SourceFile) {
         const symbol = classic('getSymbolAtLocation')(location)
@@ -592,7 +608,7 @@ export const createClassicChecker = (
       symbolOfNode(ast.unwrap(node) as ClassicNode) as CheckerSymbol,
     getSymbolOfSourceFile: oneOrMany((file) => symbolOfNode(sourceFileOf(file))),
     getSymbolAtPosition: atOneOrMany((file, position) =>
-      toOptionalSymbol(classic('getSymbolAtLocation')(nodeAt(file, position))),
+      methods.getSymbolAtLocation(ast.wrap(nodeAt(file, position))),
     ),
     getTypeAtPosition: atOneOrMany((file, position) =>
       methods.getTypeAtLocation(ast.wrap(nodeAt(file, position))),
