@@ -13,14 +13,22 @@ export { findTypeScriptInstallations, UnsupportedTypeScriptError } from './backe
 export type { Capability, CheckerFeature, Feature } from './capability'
 export type {
   CheckerMethod,
+  GenericType,
   IndexInfo,
+  IndexType,
+  InterfaceType,
   IntersectionType,
   NodeHandle,
   Signature,
+  StringMappingType,
   Symbol,
   TemplateLiteralType,
+  TupleType,
+  TupleTypeReference,
   Type,
+  TypeParameter,
   TypePredicate,
+  TypeReference,
   UnionOrIntersectionType,
   UnionType,
 } from './checker'

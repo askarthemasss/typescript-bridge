@@ -12,6 +12,7 @@ import type {
   TypePredicate,
 } from '../checker'
 import type { Declaration } from '../typescript71/dist/ast/ast.js'
+import { ElementFlags } from '../typescript71/enums/elementFlags.js'
 import { ObjectFlags } from '../typescript71/enums/objectFlags.js'
 import { SymbolFlags } from '../typescript71/enums/symbolFlags.js'
 import { SymbolFormatFlags } from '../typescript71/enums/symbolFormatFlags.js'
@@ -21,8 +22,9 @@ import { TypeFormatFlags } from '../typescript71/enums/typeFormatFlags.js'
 import { TypePredicateKind } from '../typescript71/enums/typePredicateKind.js'
 import { createCheckerMethods } from './createCheckerMethods'
 import { createMethodLookup } from './createMethodLookup'
-import { createTypeTests } from './createTypeTests'
+import { createTypeTests, type TypeTests } from './createTypeTests'
 import { createWrapperPairs, type WrapperPairs } from './createWrapperPairs'
+import { hiddenTupleParameters } from './hiddenTupleParameters'
 
 type EnumObject = Readonly<Record<string, string | number>>
 
@@ -56,6 +58,20 @@ export type ClassicType = {
   getNumberIndexType: () => ClassicType | undefined
   getBaseTypes: () => readonly ClassicType[] | undefined
   intrinsicName?: string
+  target?: ClassicType
+  /** The `T` of `keyof T` and `Uppercase<T>`. */
+  type?: ClassicType
+  typeParameters?: readonly ClassicType[]
+  outerTypeParameters?: readonly ClassicType[]
+  localTypeParameters?: readonly ClassicType[]
+  thisType?: ClassicType
+  isThisType?: boolean
+  constraint?: ClassicType
+  elementFlags?: readonly number[]
+  fixedLength?: number
+  readonly?: boolean
+  labeledElementDeclarations?: readonly (ClassicNode | undefined)[]
+  getDefault: () => ClassicType | undefined
   types?: readonly ClassicType[]
   origin?: ClassicType
   texts?: readonly string[]
@@ -93,6 +109,7 @@ export type ClassicCheckerTypeScript = {
   SymbolFlags: EnumObject
   TypeFlags: EnumObject
   ObjectFlags: EnumObject
+  ElementFlags: EnumObject
   SignatureFlags: EnumObject
   TypeFormatFlags: EnumObject
   SymbolFormatFlags: EnumObject
@@ -115,6 +132,7 @@ export const createClassicChecker = (
   const toClassicSymbolFlags = createFlagTranslator(SymbolFlags, ts.SymbolFlags)
   const typeFlagsOf = createFlagTranslator(ts.TypeFlags, TypeFlags)
   const objectFlagsOf = createFlagTranslator(ts.ObjectFlags, ObjectFlags)
+  const elementFlagsOf = createFlagTranslator(ts.ElementFlags, ElementFlags)
   const typePredicateKindOf = createEnumTranslator(
     ts.TypePredicateKind,
     TypePredicateKind,
@@ -178,17 +196,59 @@ export const createClassicChecker = (
   const toOptionalSymbol = (symbol: unknown) =>
     symbol === undefined ? undefined : toSymbol(symbol as ClassicSymbol)
 
-  // On every type, as in 7.1, but only declared for the kinds of types that have them.
-  const kindSpecificMembersOf = (type: ClassicType) => ({
-    texts: type.texts,
+  const constraintOf = (typeParameter: ClassicType) => {
+    // Asking for the base constraint also makes TypeScript fill in `constraint`.
+    const base = classic('getBaseConstraintOfType')(typeParameter)
+    const { constraint } = typeParameter
+    // Without a constraint, that is an internal object type.
+    // A real object type would be its own base constraint.
+    const isPlaceholder =
+      base === undefined &&
+      constraint !== undefined &&
+      (typeFlagsOf(constraint.flags) & TypeFlags.Object) !== 0
+    return isPlaceholder ? undefined : toOptionalType(constraint)
+  }
+
+  const kindSpecificMembersOf = (type: ClassicType, tests: TypeTests) => ({
     getTypes: () => type.types?.map(toType),
-    getOrigin: () => toOptionalType(type.origin),
+    ...(tests.isUnionType() && { getOrigin: () => toOptionalType(type.origin) }),
+    ...(tests.isTemplateLiteralType() && { texts: type.texts }),
+    ...(tests.isTypeReference() && { getTarget: () => toOptionalType(type.target) }),
+    ...((tests.isIndexType() || tests.isStringMappingType()) && {
+      getTarget: () => toOptionalType(type.type),
+    }),
+    ...(tests.isClassOrInterface() && {
+      getTypeParameters: () => (type.typeParameters ?? []).map(toType),
+      getOuterTypeParameters: () => (type.outerTypeParameters ?? []).map(toType),
+      getLocalTypeParameters: () => (type.localTypeParameters ?? []).map(toType),
+      getThisType: () => toOptionalType(type.thisType),
+    }),
+    ...(tests.isTupleTypeTarget() && {
+      elementFlags: type.elementFlags?.map(elementFlagsOf),
+      fixedLength: type.fixedLength,
+      readonly: type.readonly,
+      labeledElementDeclarations: type.labeledElementDeclarations?.some(Boolean)
+        ? type.labeledElementDeclarations.map((node) => node && handleOf(node))
+        : undefined,
+      ...hiddenTupleParameters,
+    }),
+    ...(tests.isTypeParameter() && {
+      isThisType: type.isThisType ?? false,
+      getConstraint: () => constraintOf(type),
+      getDefault: () => toOptionalType(type.getDefault()),
+    }),
   })
 
   const types: WrapperPairs<ClassicType, Type> = createWrapperPairs(
     'type',
     (type) => {
       const flags = typeFlagsOf(type.flags)
+      const tests = createTypeTests({
+        flags,
+        objectFlags: objectFlagsOf(type.objectFlags ?? 0),
+        isErrorType: () => type.intrinsicName === 'error',
+        isTupleType: () => classic('isTupleType')(type) as boolean,
+      })
       return {
         id: type.id,
         flags,
@@ -203,14 +263,11 @@ export const createClassicChecker = (
         getNonNullableType: () => toType(type.getNonNullableType()),
         getStringIndexType: () => toOptionalType(type.getStringIndexType()),
         getNumberIndexType: () => toOptionalType(type.getNumberIndexType()),
+        getIndexInfos: () =>
+          (classic('getIndexInfosOfType')(type) as readonly ClassicIndexInfo[]).map(toIndexInfo),
         getBaseTypes: () => type.getBaseTypes()?.map(toType),
-        ...createTypeTests({
-          flags,
-          objectFlags: objectFlagsOf(type.objectFlags ?? 0),
-          isErrorType: () => type.intrinsicName === 'error',
-          isTupleType: () => classic('isTupleType')(type) as boolean,
-        }),
-        ...kindSpecificMembersOf(type),
+        ...tests,
+        ...kindSpecificMembersOf(type, tests),
       }
     },
     ensureAlive,

@@ -4,6 +4,8 @@ import { TypeFlags } from '../typescript71/enums/typeFlags.js'
 
 type TypeTest = Extract<keyof Type, `is${string}`>
 
+export type TypeTests = Pick<Type, TypeTest>
+
 /** Builds the `is...` methods of a type from its flags, given in 7.1's values, as 7.1 does. */
 export const createTypeTests = ({
   flags,
@@ -45,5 +47,5 @@ export const createTypeTests = ({
     isMappedType: isObjectWith(ObjectFlags.Mapped),
   } satisfies Record<TypeTest, () => boolean>
   // A function that returns a boolean is not assignable to a type predicate.
-  return tests as unknown as Pick<Type, TypeTest>
+  return tests as unknown as TypeTests
 }
