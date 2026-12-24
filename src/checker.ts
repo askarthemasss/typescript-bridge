@@ -7,6 +7,7 @@ import type {
   Identifier,
   ImportTypeNode,
   IndexSignatureDeclaration,
+  NamedTupleMember,
   Node,
   ObjectLiteralExpression,
   ParameterDeclaration,
@@ -14,6 +15,7 @@ import type {
   QualifiedName,
   TypeNode,
 } from './typescript71/dist/ast/ast.js'
+import type { ElementFlags } from './typescript71/enums/elementFlags.js'
 import type { IndexKind } from './typescript71/enums/indexKind.js'
 import type { SignatureKind } from './typescript71/enums/signatureKind.js'
 import type { SymbolFlags } from './typescript71/enums/symbolFlags.js'
@@ -62,6 +64,7 @@ export interface Type {
   getNonNullableType: () => Type
   getStringIndexType: () => Type | undefined
   getNumberIndexType: () => Type | undefined
+  getIndexInfos: () => readonly IndexInfo[]
   getBaseTypes: () => readonly Type[] | undefined
   isUnionType(): this is UnionType
   isIntersectionType(): this is IntersectionType
@@ -77,21 +80,21 @@ export interface Type {
   isBigIntLiteralType: () => boolean
   isBooleanLiteralType: () => boolean
   isUniqueESSymbolType: () => boolean
-  isTypeReference: () => boolean
+  isTypeReference(): this is TypeReference
   /** Whether this is a tuple, such as `[string, number]`. */
-  isTupleType: () => boolean
+  isTupleType(): this is TupleTypeReference
   /** Whether this is the generic type that tuples of one shape refer to. */
-  isTupleTypeTarget: () => boolean
-  isClassOrInterface: () => boolean
+  isTupleTypeTarget(): this is TupleType
+  isClassOrInterface(): this is InterfaceType
   isMappedType: () => boolean
-  isTypeParameter: () => boolean
+  isTypeParameter(): this is TypeParameter
   /** Whether this is a `keyof T` that depends on a type parameter. */
-  isIndexType: () => boolean
+  isIndexType(): this is IndexType
   isIndexedAccessType: () => boolean
   isConditionalType: () => boolean
   isSubstitutionType: () => boolean
   /** Whether this is an intrinsic string type such as `Uppercase<T>`. */
-  isStringMappingType: () => boolean
+  isStringMappingType(): this is StringMappingType
 }
 
 export interface UnionOrIntersectionType extends Type {
@@ -124,6 +127,76 @@ export interface TemplateLiteralType extends Type {
   /** The text around the types, always one more than there are types. */
   readonly texts: readonly string[]
   getTypes(): readonly Type[]
+}
+
+/** A use of a generic type, such as `Map<string, number>`. */
+export interface TypeReference extends Type {
+  /** The generic type itself, such as `Map<K, V>`. */
+  getTarget(): GenericType
+}
+
+/** A class or interface, as declared. */
+export interface InterfaceType extends TypeReference {
+  /** The type parameters of the enclosing declarations, then its own. */
+  getTypeParameters(): readonly TypeParameter[]
+  getOuterTypeParameters(): readonly TypeParameter[]
+  getLocalTypeParameters(): readonly TypeParameter[]
+  /**
+   * The type of `this` in the declaration, if it has one.
+   *
+   * @throws {UnavailableError} On TypeScript 7.0, which does not tell.
+   */
+  getThisType(): TypeParameter | undefined
+}
+
+/** What a type reference refers to: a generic class or interface, or a `TupleType`. */
+export interface GenericType extends InterfaceType {}
+
+/** A tuple, such as `[string, number]`. `checker.getTypeArguments` returns its element types. */
+export interface TupleTypeReference extends TypeReference {
+  getTarget(): TupleType
+}
+
+/** The shape that tuples have in common, apart from their element types. */
+export interface TupleType extends GenericType {
+  getTarget(): TupleType
+  /** Whether each element is required, optional, a rest or variadic. */
+  readonly elementFlags: readonly ElementFlags[]
+  /** How many required or optional elements come before the first rest or variadic one. */
+  readonly fixedLength: number
+  readonly readonly: boolean
+  /**
+   * The declarations that name the elements.
+   * TypeScript 7.0 never has them, and before 5.2 they are missing unless every element has a name.
+   */
+  readonly labeledElementDeclarations?:
+    | readonly (NodeHandle<NamedTupleMember | ParameterDeclaration> | undefined)[]
+    | undefined
+}
+
+export interface TypeParameter extends Type {
+  /** Whether this is the type of `this` in a class, interface or tuple. */
+  readonly isThisType?: boolean | undefined
+  /** The `C` of `T extends C`. */
+  getConstraint(): Type | undefined
+  /**
+   * The `D` of `T = D`.
+   *
+   * @throws {UnavailableError} On TypeScript 7.0, which does not tell.
+   */
+  getDefault(): Type | undefined
+}
+
+/** A `keyof T` that depends on a type parameter. */
+export interface IndexType extends Type {
+  /** The `T` of `keyof T`. */
+  getTarget(): Type
+}
+
+/** An intrinsic string type that depends on a type parameter, such as `Uppercase<T>`. */
+export interface StringMappingType extends Type {
+  /** The `T` of `Uppercase<T>`. */
+  getTarget(): Type
 }
 
 export type Signature = {

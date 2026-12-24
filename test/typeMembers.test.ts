@@ -81,6 +81,8 @@ const partsOf = (version: string) =>
       [...types].map(([name, type]) => {
         if (type.isTemplateLiteralType())
           return [name, { texts: type.texts, types: type.getTypes().map(textOf) }]
+        if (type.isIndexType() || type.isStringMappingType())
+          return [name, { target: textOf(type.getTarget()) }]
         if (type.isUnionType() || type.isIntersectionType()) {
           return [name, type.getTypes().map(textOf)]
         }
