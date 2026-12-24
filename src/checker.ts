@@ -397,7 +397,7 @@ export type Checker = {
   /**
    * The symbol that a declaration declares, or undefined for a node that declares none.
    *
-   * @throws {UnavailableError} On TypeScript 7.0, for the few declarations whose symbol it does not reveal, such as an object literal that spreads a value of a generic type.
+   * @throws {UnavailableError} On TypeScript 7.0, for the few declarations whose symbol it does not reveal, such as an object literal of nothing but spreads of `any` or of a generic type.
    */
   getSymbolOfNode: (node: Node) => Symbol | undefined
   /** Like {@link Checker.getSymbolOfNode}, for a node that is known to be a declaration. */
@@ -407,11 +407,7 @@ export type Checker = {
     (file: DocumentIdentifier): Symbol | undefined
     (files: readonly DocumentIdentifier[]): readonly (Symbol | undefined)[]
   }
-  /**
-   * The symbol of the name that touches a position, counted in UTF-16 code units.
-   *
-   * Before TypeScript 7, a position in a comment may give the symbol of the code around it.
-   */
+  /** The symbol of the name that touches a position, counted in UTF-16 code units. */
   getSymbolAtPosition: {
     (file: DocumentIdentifier, position: number): Symbol | undefined
     (file: DocumentIdentifier, positions: readonly number[]): readonly (Symbol | undefined)[]

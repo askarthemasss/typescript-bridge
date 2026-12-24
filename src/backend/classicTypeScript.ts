@@ -91,6 +91,7 @@ export type ClassicReadConfigFileResult = { config?: unknown; error?: ClassicDia
 export type ClassicSourceFile = ForeignNode & {
   fileName: string
   text: string
+  endOfFileToken: ForeignNode & { getSourceFile: () => ClassicSourceFile }
   getSourceFile: () => ClassicSourceFile
 }
 

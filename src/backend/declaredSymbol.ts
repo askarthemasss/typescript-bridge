@@ -3,7 +3,9 @@ import {
   type ConstructorDeclaration,
   type ExportAssignment,
   type ExportDeclaration,
+  isSpreadAssignment,
   type Node,
+  type ObjectLiteralExpression,
   type ParameterDeclaration,
   SyntaxKind,
 } from '../typescript71/dist/ast/index.js'
@@ -18,6 +20,9 @@ type Queries = Pick<
 
 type Named = Node & { readonly name?: Node }
 
+const declares = (symbol: CheckerSymbol, node: Node) =>
+  symbol.declarations.some((handle) => handle.kind === node.kind && handle.resolve() === node)
+
 const isPattern = ({ kind }: Node) =>
   kind === SyntaxKind.ObjectBindingPattern || kind === SyntaxKind.ArrayBindingPattern
 
@@ -31,6 +36,21 @@ const symbolOfParameter = (node: ParameterDeclaration, checker: Queries) => {
   const hasThis = parent.parameters[0]?.name.getText() === 'this'
   const position = parent.parameters.indexOf(node) - (hasThis ? 1 : 0)
   return checker.getSignatureFromDeclaration(parent).getParameters()[position]
+}
+
+const symbolOfObjectLiteral = (node: ObjectLiteralExpression, checker: Queries) => {
+  const type = checker.getTypeAtLocation(node)
+  // Spreading a value of a generic type gives an intersection with the literal's own part.
+  const parts = type.isUnionType() || type.isIntersectionType() ? type.getTypes() : [type]
+  const ofType = parts
+    .map((part) => part.getSymbol())
+    .find((symbol) => symbol !== undefined && declares(symbol, node))
+  if (ofType !== undefined) return ofType
+  // Spreading `any` makes all of it `any`, but the properties still know where they belong.
+  const [name] = node.properties.flatMap((property) =>
+    isSpreadAssignment(property) ? [] : [property.name],
+  )
+  return name && checker.getSymbolAtLocation(name)?.getParent()
 }
 
 /** Finds where the symbol of a node would be. Undefined means that such a node declares nothing. */
@@ -61,12 +81,13 @@ const lookupFor = (
     case SyntaxKind.ArrowFunction:
     case SyntaxKind.FunctionExpression:
     case SyntaxKind.ClassExpression:
-    case SyntaxKind.ObjectLiteralExpression:
     case SyntaxKind.TypeLiteral:
     case SyntaxKind.FunctionType:
     case SyntaxKind.ConstructorType:
     case SyntaxKind.MappedType:
       return () => checker.getTypeAtLocation(node).getSymbol()
+    case SyntaxKind.ObjectLiteralExpression:
+      return () => symbolOfObjectLiteral(node as ObjectLiteralExpression, checker)
     case SyntaxKind.Parameter:
       return () => symbolOfParameter(node as ParameterDeclaration, checker)
     case SyntaxKind.FunctionDeclaration:
@@ -99,8 +120,5 @@ export const declaredSymbol = (
   const lookup = lookupFor(node, checker)
   if (lookup === undefined) return undefined
   const symbol = lookup()
-  const isDeclaredHere = symbol?.declarations.some(
-    (handle) => handle.kind === node.kind && handle.resolve() === node,
-  )
-  return isDeclaredHere ? symbol : onMissing()
+  return symbol && declares(symbol, node) ? symbol : onMissing()
 }
