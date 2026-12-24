@@ -193,8 +193,8 @@ it.each(Object.entries(reference))('has something to compare for %s', (_question
 })
 
 const unavailableMethods = {
-  '4.9': ['getBigIntLiteralType', 'getTypeArgumentsForResolvedSignature'],
-  '5.0': ['getBigIntLiteralType', 'getTypeArgumentsForResolvedSignature'],
+  '4.9': ['getTypeArgumentsForResolvedSignature'],
+  '5.0': ['getTypeArgumentsForResolvedSignature'],
   '5.9': [],
   '6.0': [],
   '7.0': [

@@ -29,24 +29,41 @@ import { getCombinedModifierFlags } from '../typescript71/dist/ast/utils.js'
 import { CheckFlags } from '../typescript71/enums/checkFlags.js'
 import { ElementFlags } from '../typescript71/enums/elementFlags.js'
 import { IndexKind } from '../typescript71/enums/indexKind.js'
+import { NodeBuilderFlags } from '../typescript71/enums/nodeBuilderFlags.js'
 import { ObjectFlags } from '../typescript71/enums/objectFlags.js'
 import { SymbolFlags } from '../typescript71/enums/symbolFlags.js'
+import { SymbolFormatFlags } from '../typescript71/enums/symbolFormatFlags.js'
+import { SyntaxKind } from '../typescript71/enums/syntaxKind.js'
 import { TypeFlags } from '../typescript71/enums/typeFlags.js'
+import { TypeFormatFlags } from '../typescript71/enums/typeFormatFlags.js'
 import { TypePredicateKind } from '../typescript71/enums/typePredicateKind.js'
+import { createAccessibleNames } from './accessibleSymbolName'
 import { aliasedFlags } from './aliasedFlags'
+import { awaitedTypeOf } from './awaitedTypeOf'
 import { createCheckerMethods } from './createCheckerMethods'
 import { createMethodLookup } from './createMethodLookup'
 import { createTypeTests, type TypeTests } from './createTypeTests'
 import { createWrapperPairs, type WrapperPairs } from './createWrapperPairs'
 import { declaredSymbol } from './declaredSymbol'
 import { hiddenTupleParameters } from './hiddenTupleParameters'
+import { isImplementationOfOverload } from './isImplementationOfOverload'
+import { isOptionalParameter } from './isOptionalParameter'
 import { isReadonlySymbol } from './isReadonlySymbol'
 import { isUnknownSignature } from './isUnknownSignature'
+import { isValidPropertyAccess } from './isValidPropertyAccess'
+import { keepTrailingCommas, type PrintedSignature } from './keepTrailingCommas'
 import { atOneOrMany, oneOrMany } from './oneOrMany'
+import { rootSymbolsOf } from './rootSymbolsOf'
+import { singleLine } from './singleLine'
 import { typeLocationOf } from './typeLocationOf'
+import { writtenSymbolName } from './writtenSymbolName'
 
 /** The internal name of a #private member, such as `__#1@#p`. */
 const privateNameMangling = /^__#\d+@/
+
+/** The check flags that differ from those of 7.1. TypeScript 7.0 has no enum to read them from. */
+const lateBoundFlag = 1 << 12
+const mappedFlag = 1 << 18
 
 type EnumObject = Readonly<Record<string, string | number>>
 
@@ -160,6 +177,17 @@ const emulatedMethods = [
   'isTupleTypeTarget',
   'isUnknownSignature',
   'typePredicateToString',
+  'getTrueType',
+  'getFalseType',
+  'getNonPrimitiveType',
+  'isImplementationOfOverload',
+  'isOptionalParameter',
+  'signatureToString',
+  'getFullyQualifiedName',
+  'getRootSymbols',
+  'symbolToString',
+  'getAwaitedType',
+  'isValidPropertyAccess',
 ] as const satisfies readonly CheckerMethod[]
 
 type EmulatedMethod = (typeof emulatedMethods)[number]
@@ -187,9 +215,11 @@ export const createUnstableChecker = (
   {
     fileNameOf,
     sourceFileOf,
+    printNode,
   }: {
     fileNameOf: (file: DocumentIdentifier) => string
     sourceFileOf: (file: DocumentIdentifier) => ForeignNode
+    printNode: (node: ForeignNode, options: { neverAsciiEscape: boolean }) => string
   },
   ensureAlive: () => void = () => {},
 ) => {
@@ -491,6 +521,100 @@ export const createUnstableChecker = (
       throw new UnavailableError(`checker.${method}`, version)
     })
 
+  const booleanLiteralType = (name: 'true' | 'false') => {
+    const boolean = unstable('getBooleanType')() as UnstableType
+    return toType(boolean.getTypes()?.find(({ value }) => String(value) === name) as UnstableType)
+  }
+
+  /** The type `object`, which the standard library takes in `Object.create(o: object | null)`. */
+  const nonPrimitiveType = () => {
+    const { Interface } = SymbolFlags
+    const objectConstructor = methods.resolveName('ObjectConstructor', Interface, undefined, false)
+    const create =
+      objectConstructor && methods.getDeclaredTypeOfSymbol(objectConstructor).getProperty('create')
+    const parameterTypes = (create ? methods.getTypeOfSymbol(create).getCallSignatures() : [])
+      .flatMap((signature) => signature.getParameters())
+      .map((parameter) => methods.getTypeOfSymbol(parameter))
+    const type = parameterTypes
+      .flatMap((parameter) => (parameter.isUnionType() ? parameter.getTypes() : [parameter]))
+      .find(({ flags }) => (flags & TypeFlags.NonPrimitive) !== 0)
+    if (type === undefined) throw new UnavailableError('checker.getNonPrimitiveType', version)
+    return type
+  }
+
+  const nameOnItsOwn = (symbol: CheckerSymbol, isExpression = true) => {
+    const isLateBound = (symbols.unwrap(symbol).checkFlags & lateBoundFlag) !== 0
+    return writtenSymbolName(symbol, { isLateBound, isExpression })
+  }
+  const accessibleNames = lazy(() => createAccessibleNames(nameOnItsOwn, methods))
+
+  const qualifiedName = (symbol: CheckerSymbol): string => {
+    const parent = symbol.getParent()
+    const name = nameOnItsOwn(symbol)
+    return parent === undefined ? name : `${qualifiedName(parent)}.${name}`
+  }
+
+  const symbolText: Checker['symbolToString'] = (
+    symbol,
+    enclosingDeclaration,
+    meaning = SymbolFlags.All,
+    flags = SymbolFormatFlags.AllowAnyNodeKind,
+  ) => {
+    const has = (flag: SymbolFormatFlags) => (flags & flag) !== 0
+    const isExpression = has(SymbolFormatFlags.AllowAnyNodeKind)
+    if (enclosingDeclaration === undefined || has(SymbolFormatFlags.DoNotIncludeSymbolChain))
+      return nameOnItsOwn(symbol, isExpression)
+
+    const isOfInterface = ((symbol.getParent()?.flags ?? 0) & SymbolFlags.Interface) !== 0
+    // Here 7.1 looks for a variable of that interface, such as `Symbol` for `SymbolConstructor`.
+    if (meaning === SymbolFlags.Value && isOfInterface)
+      throw new UnavailableError('checker.symbolToString', version)
+
+    const name = accessibleNames()(symbol, enclosingDeclaration, {
+      meaning,
+      isExpression,
+      onlyRequiredModules: has(SymbolFormatFlags.UseOnlyExternalAliasing),
+    })
+    const isFile = symbol.declarations.some(({ kind }) => kind === SyntaxKind.SourceFile)
+    if (!isExpression || !isFile || name !== symbol.name) return name
+    // How to import a file depends on where from, which the type of its module shows.
+    const type = methods.typeToString(methods.getTypeOfSymbol(symbol), enclosingDeclaration)
+    const specifier = /^typeof import\((".*")\)$/.exec(type)?.[1]
+    if (specifier === undefined) throw new UnavailableError('checker.symbolToString', version)
+    return specifier
+  }
+
+  const signatureText = (
+    signature: Signature,
+    enclosingDeclaration: Node | undefined,
+    flags: number,
+  ) => {
+    const isArrow = (flags & TypeFormatFlags.WriteArrowStyleSignature) !== 0
+    const kind = signature.isConstruct
+      ? isArrow
+        ? 'ConstructorType'
+        : 'ConstructSignature'
+      : isArrow
+        ? 'FunctionType'
+        : 'CallSignature'
+    const node = unstable('signatureToSignatureDeclaration')(
+      signatures.unwrap(signature),
+      ast.foreignSyntaxKind(kind),
+      enclosingDeclaration && ast.unwrap(enclosingDeclaration),
+      (flags & TypeFormatFlags.NodeBuilderFlagsMask) |
+        NodeBuilderFlags.IgnoreErrors |
+        NodeBuilderFlags.WriteTypeParametersInQualifiedName,
+    )
+    const print = (part: ForeignNode) => singleLine(printNode(part, { neverAsciiEscape: true }))
+    const text = print(node as ForeignNode).replace(/;$/, '')
+    return keepTrailingCommas(
+      text,
+      node as PrintedSignature,
+      signature.declaration?.resolve(),
+      print,
+    )
+  }
+
   /** The type a name in a type such as `Name<string>` stands for, where 7.0 answers `any`. */
   const typeOfTypeName = (node: Node) => {
     const isTypeName = (isIdentifier(node) || isQualifiedName(node)) && isPartOfTypeNode(node)
@@ -585,6 +709,31 @@ export const createUnstableChecker = (
       return { parameter, property }
     },
     getNonMissingTypeOfSymbol: (symbol) => toType(nonMissingTypeOf(symbols.unwrap(symbol))),
+    getTrueType: () => booleanLiteralType('true'),
+    getFalseType: () => booleanLiteralType('false'),
+    getNonPrimitiveType: nonPrimitiveType,
+    isImplementationOfOverload: (node) => isImplementationOfOverload(node, methods),
+    isOptionalParameter: (node) => isOptionalParameter(node, methods),
+    getAwaitedType: (type) =>
+      awaitedTypeOf(type, methods, () => {
+        throw new UnavailableError('checker.getAwaitedType', version)
+      }),
+    isValidPropertyAccess: (node, propertyName) =>
+      isValidPropertyAccess(node, propertyName, methods, () => {
+        throw new UnavailableError('checker.isValidPropertyAccess', version)
+      }),
+    getFullyQualifiedName: qualifiedName,
+    getRootSymbols: (symbol) => {
+      const { checkFlags } = symbols.unwrap(symbol)
+      const isOfSeveralTypes = (checkFlags & CheckFlags.Synthetic) !== 0
+      const isMapped = (checkFlags & mappedFlag) !== 0
+      const roots = isOfSeveralTypes ? undefined : rootSymbolsOf(symbol, isMapped, methods)
+      if (roots === undefined) throw new UnavailableError('checker.getRootSymbols', version)
+      return roots
+    },
+    symbolToString: symbolText,
+    signatureToString: (signature, enclosingDeclaration, flags = TypeFormatFlags.None) =>
+      signatureText(signature, enclosingDeclaration, flags),
     getReducedType: (type) => type.getReducedType(),
     isReadonlySymbol: (symbol) =>
       isReadonlySymbol(
