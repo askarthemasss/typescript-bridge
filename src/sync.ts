@@ -9,12 +9,16 @@ export type {
   Checker,
   CheckerMethod,
   IndexInfo,
+  IntersectionType,
   NodeHandle,
   Project,
   Signature,
   Symbol,
+  TemplateLiteralType,
   Type,
   TypePredicate,
+  UnionOrIntersectionType,
+  UnionType,
 } from './checker'
 export { UnavailableError } from './checker'
 export type { CompilerOptions } from './compilerOptions'

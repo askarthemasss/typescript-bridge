@@ -2,23 +2,26 @@ import type { ForeignNode } from '../ast/createForeignAst'
 import { createEnumTranslator, createFlagTranslator } from '../ast/enumTranslator'
 import type { UnstableAst } from '../ast/unstableAst'
 import type { Capability } from '../capability'
-import type {
-  Checker,
-  CheckerMethod,
-  Symbol as CheckerSymbol,
-  IndexInfo,
-  NodeHandle,
-  Signature,
-  Type,
-  TypePredicate,
+import {
+  type Checker,
+  type CheckerMethod,
+  type Symbol as CheckerSymbol,
+  type IndexInfo,
+  type NodeHandle,
+  type Signature,
+  type Type,
+  type TypePredicate,
+  UnavailableError,
 } from '../checker'
 import type { Declaration } from '../typescript71/dist/ast/ast.js'
 import { IndexKind } from '../typescript71/enums/indexKind.js'
+import { ObjectFlags } from '../typescript71/enums/objectFlags.js'
 import { SymbolFlags } from '../typescript71/enums/symbolFlags.js'
 import { TypeFlags } from '../typescript71/enums/typeFlags.js'
 import { TypePredicateKind } from '../typescript71/enums/typePredicateKind.js'
 import { createCheckerMethods } from './createCheckerMethods'
 import { createMethodLookup } from './createMethodLookup'
+import { createTypeTests } from './createTypeTests'
 import { createWrapperPairs, type WrapperPairs } from './createWrapperPairs'
 
 /** The internal name of a #private member, such as `__#1@#p`. */
@@ -47,13 +50,10 @@ type UnstableType = {
   getAliasSymbol: () => UnstableSymbol | undefined
   getAliasTypeArguments: () => readonly UnstableType[] | undefined
   getBaseTypes: () => readonly UnstableType[] | undefined
-  isUnionType: () => boolean
-  isIntersectionType: () => boolean
-  isLiteralType: () => boolean
-  isStringLiteralType: () => boolean
-  isNumberLiteralType: () => boolean
-  isTypeReference: () => boolean
-  isClassOrInterface: () => boolean
+  objectFlags?: number
+  texts?: readonly string[]
+  getTypes: () => readonly UnstableType[] | undefined
+  isErrorType: () => boolean
 }
 
 type UnstableSignature = {
@@ -86,6 +86,7 @@ export type UnstableCheckerModule = {
   Checker: { prototype: UnstableChecker }
   SymbolFlags: EnumObject
   TypeFlags: EnumObject
+  ObjectFlags: EnumObject
   SignatureKind: EnumObject
   TypePredicateKind: EnumObject
 }
@@ -124,6 +125,7 @@ export const createUnstableChecker = (
 ) => {
   const symbolFlagsOf = createFlagTranslator(module.SymbolFlags, SymbolFlags)
   const typeFlagsOf = createFlagTranslator(module.TypeFlags, TypeFlags)
+  const objectFlagsOf = createFlagTranslator(module.ObjectFlags, ObjectFlags)
   const typePredicateKindOf = createEnumTranslator(
     module.TypePredicateKind,
     TypePredicateKind,
@@ -193,33 +195,46 @@ export const createUnstableChecker = (
     )
   }
 
+  // On every type, as in 7.1, but only declared for the kinds of types that have them.
+  const kindSpecificMembersOf = (type: UnstableType, flags: number) => ({
+    texts: type.texts,
+    getTypes: () => type.getTypes()?.map(toType),
+    getOrigin: () => {
+      if ((flags & TypeFlags.Union) !== 0) throw new UnavailableError('type.getOrigin', version)
+      return undefined
+    },
+  })
+
   const types: WrapperPairs<UnstableType, Type> = createWrapperPairs(
     'type',
-    (type) => ({
-      id: type.id,
-      flags: typeFlagsOf(type.flags),
-      getSymbol: () => toOptionalSymbol(type.getSymbol()),
-      getAliasSymbol: () => toOptionalSymbol(type.getAliasSymbol()),
-      getAliasTypeArguments: () => (type.getAliasTypeArguments() ?? []).map(toType),
-      getProperties: () => toSymbols(unstable('getPropertiesOfType')(type)),
-      getProperty: (propertyName) =>
-        toOptionalSymbol(unstable('getPropertyOfType')(type, propertyName)),
-      getApparentType: () => toType(unstable('getApparentType')(type) as UnstableType),
-      getCallSignatures: () => toSignatures(unstable('getSignaturesOfType')(type, callKind)),
-      getConstructSignatures: () =>
-        toSignatures(unstable('getSignaturesOfType')(type, constructKind)),
-      getNonNullableType: () => toType(unstable('getNonNullableType')(type) as UnstableType),
-      getStringIndexType: () => toOptionalType(indexInfoOf(type, IndexKind.String)?.valueType),
-      getNumberIndexType: () => toOptionalType(indexInfoOf(type, IndexKind.Number)?.valueType),
-      getBaseTypes: () => type.getBaseTypes()?.map(toType),
-      isUnionType: () => type.isUnionType(),
-      isIntersectionType: () => type.isIntersectionType(),
-      isLiteralType: () => type.isLiteralType(),
-      isStringLiteralType: () => type.isStringLiteralType(),
-      isNumberLiteralType: () => type.isNumberLiteralType(),
-      isTypeReference: () => type.isTypeReference(),
-      isClassOrInterface: () => type.isClassOrInterface(),
-    }),
+    (type) => {
+      const flags = typeFlagsOf(type.flags)
+      return {
+        id: type.id,
+        flags,
+        getSymbol: () => toOptionalSymbol(type.getSymbol()),
+        getAliasSymbol: () => toOptionalSymbol(type.getAliasSymbol()),
+        getAliasTypeArguments: () => (type.getAliasTypeArguments() ?? []).map(toType),
+        getProperties: () => toSymbols(unstable('getPropertiesOfType')(type)),
+        getProperty: (propertyName) =>
+          toOptionalSymbol(unstable('getPropertyOfType')(type, propertyName)),
+        getApparentType: () => toType(unstable('getApparentType')(type) as UnstableType),
+        getCallSignatures: () => toSignatures(unstable('getSignaturesOfType')(type, callKind)),
+        getConstructSignatures: () =>
+          toSignatures(unstable('getSignaturesOfType')(type, constructKind)),
+        getNonNullableType: () => toType(unstable('getNonNullableType')(type) as UnstableType),
+        getStringIndexType: () => toOptionalType(indexInfoOf(type, IndexKind.String)?.valueType),
+        getNumberIndexType: () => toOptionalType(indexInfoOf(type, IndexKind.Number)?.valueType),
+        getBaseTypes: () => type.getBaseTypes()?.map(toType),
+        ...createTypeTests({
+          flags,
+          objectFlags: objectFlagsOf(type.objectFlags ?? 0),
+          isErrorType: () => type.isErrorType(),
+          isTupleType: () => unstable('isTupleType')(type) as boolean,
+        }),
+        ...kindSpecificMembersOf(type, flags),
+      }
+    },
     ensureAlive,
   )
   const toType = types.wrap

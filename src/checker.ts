@@ -47,7 +47,8 @@ export type Symbol = {
   getExportSymbol: () => Symbol
 }
 
-export type Type = {
+// An interface, because only those can have `this is` type predicates.
+export interface Type {
   readonly id: number
   readonly flags: TypeFlags
   getSymbol: () => Symbol | undefined
@@ -62,13 +63,67 @@ export type Type = {
   getStringIndexType: () => Type | undefined
   getNumberIndexType: () => Type | undefined
   getBaseTypes: () => readonly Type[] | undefined
-  isUnionType: () => boolean
-  isIntersectionType: () => boolean
+  isUnionType(): this is UnionType
+  isIntersectionType(): this is IntersectionType
+  isTemplateLiteralType(): this is TemplateLiteralType
+  isObjectType: () => boolean
+  /** Whether this is a built-in type such as `string`, `any` or `never`. */
+  isIntrinsicType: () => boolean
+  /** Whether this stands for a type that could not be determined, such as an unresolved name. */
+  isErrorType: () => boolean
   isLiteralType: () => boolean
   isStringLiteralType: () => boolean
   isNumberLiteralType: () => boolean
+  isBigIntLiteralType: () => boolean
+  isBooleanLiteralType: () => boolean
+  isUniqueESSymbolType: () => boolean
   isTypeReference: () => boolean
+  /** Whether this is a tuple, such as `[string, number]`. */
+  isTupleType: () => boolean
+  /** Whether this is the generic type that tuples of one shape refer to. */
+  isTupleTypeTarget: () => boolean
   isClassOrInterface: () => boolean
+  isMappedType: () => boolean
+  isTypeParameter: () => boolean
+  /** Whether this is a `keyof T` that depends on a type parameter. */
+  isIndexType: () => boolean
+  isIndexedAccessType: () => boolean
+  isConditionalType: () => boolean
+  isSubstitutionType: () => boolean
+  /** Whether this is an intrinsic string type such as `Uppercase<T>`. */
+  isStringMappingType: () => boolean
+}
+
+export interface UnionOrIntersectionType extends Type {
+  /**
+   * The types this one is made of.
+   * Before TypeScript 6.0, the members of a union can come in another order than in 7.1.
+   */
+  getTypes(): readonly Type[]
+}
+
+/**
+ * A union type.
+ *
+ * @example
+ * const members = type.isUnionType() ? type.getTypes() : [type]
+ */
+export interface UnionType extends UnionOrIntersectionType {
+  /**
+   * The type this union was written as, such as `keyof T`, when TypeScript keeps it.
+   *
+   * @throws {UnavailableError} On TypeScript 7.0, which does not tell.
+   */
+  getOrigin(): Type | undefined
+}
+
+export interface IntersectionType extends UnionOrIntersectionType {}
+
+/** A template literal type, such as `` `on${T}` ``. */
+export interface TemplateLiteralType extends Type {
+  /** The text around the types, always one more than there are types. */
+  readonly texts: readonly string[]
+  getTypes(): readonly Type[]
 }
 
 export type Signature = {

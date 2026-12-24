@@ -18,17 +18,14 @@ export const guardChecker = (checker: Checker, ensureAlive: () => void) =>
  * Properties stay readable, as in 7.1.
  */
 export const guardMethods = <T extends object>(target: T, ensureAlive: () => void): T => {
-  for (const key of Reflect.ownKeys(target)) {
-    const descriptor = Object.getOwnPropertyDescriptor(target, key)
-    if (descriptor === undefined || typeof descriptor.value !== 'function') continue
-    const method = descriptor.value as (...args: unknown[]) => unknown
-    Object.defineProperty(target, key, {
-      ...descriptor,
-      value: (...args: unknown[]) => {
-        ensureAlive()
-        return Reflect.apply(method, target, args)
-      },
-    })
+  for (const key of Object.keys(target) as (keyof T)[]) {
+    // Read through the descriptor, so that getters do not run.
+    const method: unknown = Object.getOwnPropertyDescriptor(target, key)?.value
+    if (typeof method !== 'function') continue
+    target[key] = ((...args: unknown[]) => {
+      ensureAlive()
+      return method(...args)
+    }) as T[keyof T]
   }
   return target
 }

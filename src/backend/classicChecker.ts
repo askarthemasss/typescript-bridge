@@ -12,6 +12,7 @@ import type {
   TypePredicate,
 } from '../checker'
 import type { Declaration } from '../typescript71/dist/ast/ast.js'
+import { ObjectFlags } from '../typescript71/enums/objectFlags.js'
 import { SymbolFlags } from '../typescript71/enums/symbolFlags.js'
 import { SymbolFormatFlags } from '../typescript71/enums/symbolFormatFlags.js'
 import { SyntaxKind } from '../typescript71/enums/syntaxKind.js'
@@ -20,6 +21,7 @@ import { TypeFormatFlags } from '../typescript71/enums/typeFormatFlags.js'
 import { TypePredicateKind } from '../typescript71/enums/typePredicateKind.js'
 import { createCheckerMethods } from './createCheckerMethods'
 import { createMethodLookup } from './createMethodLookup'
+import { createTypeTests } from './createTypeTests'
 import { createWrapperPairs, type WrapperPairs } from './createWrapperPairs'
 
 type EnumObject = Readonly<Record<string, string | number>>
@@ -53,11 +55,10 @@ export type ClassicType = {
   getStringIndexType: () => ClassicType | undefined
   getNumberIndexType: () => ClassicType | undefined
   getBaseTypes: () => readonly ClassicType[] | undefined
-  isUnion: () => boolean
-  isIntersection: () => boolean
-  isLiteral: () => boolean
-  isStringLiteral: () => boolean
-  isNumberLiteral: () => boolean
+  intrinsicName?: string
+  types?: readonly ClassicType[]
+  origin?: ClassicType
+  texts?: readonly string[]
   isClassOrInterface: () => boolean
 }
 
@@ -113,13 +114,12 @@ export const createClassicChecker = (
   const symbolFlagsOf = createFlagTranslator(ts.SymbolFlags, SymbolFlags)
   const toClassicSymbolFlags = createFlagTranslator(SymbolFlags, ts.SymbolFlags)
   const typeFlagsOf = createFlagTranslator(ts.TypeFlags, TypeFlags)
+  const objectFlagsOf = createFlagTranslator(ts.ObjectFlags, ObjectFlags)
   const typePredicateKindOf = createEnumTranslator(
     ts.TypePredicateKind,
     TypePredicateKind,
     TypePredicateKind.Identifier,
   )
-  const objectReference = ts.ObjectFlags.Reference as number
-  const objectType = ts.TypeFlags.Object as number
   const hasRestParameter = ts.SignatureFlags.HasRestParameter as number
 
   const classic = createMethodLookup(checker, ts.version)
@@ -178,6 +178,13 @@ export const createClassicChecker = (
   const toOptionalSymbol = (symbol: unknown) =>
     symbol === undefined ? undefined : toSymbol(symbol as ClassicSymbol)
 
+  // On every type, as in 7.1, but only declared for the kinds of types that have them.
+  const kindSpecificMembersOf = (type: ClassicType) => ({
+    texts: type.texts,
+    getTypes: () => type.types?.map(toType),
+    getOrigin: () => toOptionalType(type.origin),
+  })
+
   const types: WrapperPairs<ClassicType, Type> = createWrapperPairs(
     'type',
     (type) => {
@@ -197,14 +204,13 @@ export const createClassicChecker = (
         getStringIndexType: () => toOptionalType(type.getStringIndexType()),
         getNumberIndexType: () => toOptionalType(type.getNumberIndexType()),
         getBaseTypes: () => type.getBaseTypes()?.map(toType),
-        isUnionType: () => type.isUnion(),
-        isIntersectionType: () => type.isIntersection(),
-        isLiteralType: () => (flags & TypeFlags.Literal) !== 0,
-        isStringLiteralType: () => type.isStringLiteral(),
-        isNumberLiteralType: () => type.isNumberLiteral(),
-        isTypeReference: () =>
-          (type.flags & objectType) !== 0 && ((type.objectFlags ?? 0) & objectReference) !== 0,
-        isClassOrInterface: () => type.isClassOrInterface(),
+        ...createTypeTests({
+          flags,
+          objectFlags: objectFlagsOf(type.objectFlags ?? 0),
+          isErrorType: () => type.intrinsicName === 'error',
+          isTupleType: () => classic('isTupleType')(type) as boolean,
+        }),
+        ...kindSpecificMembersOf(type),
       }
     },
     ensureAlive,
