@@ -29,10 +29,13 @@ export const createEnumTranslator = (
   return (value: number) => table.get(value) ?? fallback
 }
 
+const isSingleBit = (value: unknown): value is number =>
+  typeof value === 'number' && value > 0 && (value & (value - 1)) === 0
+
 const singleBits = (enumObject: EnumObject) =>
   memberNames(enumObject).flatMap((name) => {
-    const value = enumObject[name] as number
-    return value > 0 && (value & (value - 1)) === 0 ? [[name, value] as const] : []
+    const value = enumObject[name]
+    return isSingleBit(value) ? [[name, value] as const] : []
   })
 
 /**
@@ -46,7 +49,8 @@ export const createFlagTranslator = (
 ) => {
   const pairs = singleBits(foreign).flatMap(([name, bit]) => {
     const targetBit = target[renames[name] ?? name]
-    return typeof targetBit === 'number' ? [[bit, targetBit] as const] : []
+    // 7.0 gives `SymbolFlags.All` the value of a single bit, which is not what that bit means.
+    return isSingleBit(targetBit) ? [[bit, targetBit] as const] : []
   })
   const cache = new Map<number, number>()
   return (flags: number) => {
