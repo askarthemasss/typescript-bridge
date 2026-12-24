@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { API } from '../src/sync'
 import { childProperties } from '../src/typescript71/dist/api/node/protocol.generated.js'
 import type { Node, SourceFile } from '../src/typescript71/dist/ast/ast'
+import { NodeFlags } from '../src/typescript71/enums/nodeFlags.js'
 import { SyntaxKind } from '../src/typescript71/enums/syntaxKind.js'
 
 const fixture = fileURLToPath(new URL('fixtures/ast/', import.meta.url))
@@ -127,6 +128,68 @@ describe.each(olderVersions)('TypeScript %s', (version) => {
       expect(actualFile.ambientModuleNames).toEqual(['my-ambient'])
     } finally {
       rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+// JavaScript with JSDoc types (part of #92). The full tree cannot match
+// 7.1 yet, so the known differences are recorded instead of compared.
+const jsdocFixture = fileURLToPath(new URL('fixtures/jsdoc/', import.meta.url))
+
+const jsdocShapeOf = (version: string) => {
+  const api = new API({ cwd: jsdocFixture, typescript: `typescript-${version}` })
+  const { fileNames, options } = api.parseConfigFile('tsconfig.json')
+  const program = api.createProgram(fileNames, options)
+  const sourceFile = program.getSourceFile('index.js') as SourceFile
+  const parameterTags: string[][] = []
+  const hasJSDoc: string[] = []
+  const collect = (node: Node) => {
+    if (node.kind === SyntaxKind.JSDocParameterTag) {
+      parameterTags.push(node.getChildren().map((child) => SyntaxKind[child.kind]))
+    }
+    if ((node.flags & NodeFlags.HasJSDoc) !== 0) {
+      hasJSDoc.push(`${SyntaxKind[node.kind]}@${node.pos}`)
+    }
+    node.getChildren().forEach(collect)
+  }
+  collect(sourceFile)
+  return {
+    api,
+    statements: sourceFile.statements.map((statement) => SyntaxKind[statement.kind]),
+    parameterTags,
+    hasJSDoc,
+  }
+}
+
+describe.each(olderVersions)('JSDoc TypeScript %s', (version) => {
+  it('records the known differences from TypeScript 7.1', () => {
+    const expected = jsdocShapeOf('7.1')
+    const actual = jsdocShapeOf(version)
+    try {
+      // #52: 7.0 and 7.1 turn @typedef and @callback into
+      // JSTypeAliasDeclaration statements; 4.9 to 6.0 lack them.
+      const typeAliases = expected.statements.filter((kind) => kind === 'JSTypeAliasDeclaration')
+      expect(typeAliases).toHaveLength(2)
+      expect(actual.statements).toEqual(
+        version === '7.0'
+          ? expected.statements
+          : expected.statements.filter((kind) => kind !== 'JSTypeAliasDeclaration'),
+      )
+      // #49: for `@param {T} a`, 7.1 visits the type expression before
+      // the name; every other version visits the name first.
+      expect(actual.parameterTags).toHaveLength(expected.parameterTags.length)
+      // #51: 4.9 to 6.0 have no HasJSDoc flag, so it is always missing
+      // there; 7.0 matches 7.1.
+      expect(actual.hasJSDoc).toEqual(version === '7.0' ? expected.hasJSDoc : [])
+      expect(expected.hasJSDoc.length).toBeGreaterThan(0)
+      for (const [index, children] of actual.parameterTags.entries()) {
+        const reference = expected.parameterTags[index] ?? []
+        expect([...children].sort()).toEqual([...reference].sort())
+        expect(children).not.toEqual(reference)
+      }
+    } finally {
+      expected.api.close()
+      actual.api.close()
     }
   })
 })

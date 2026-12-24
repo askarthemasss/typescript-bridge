@@ -313,3 +313,103 @@ describe.each(['4.9', '5.0', '5.9', '6.0', '7.0', '7.1'] as const)(
     })
   },
 )
+
+// JavaScript with JSDoc types, checkJs and CommonJS exports (part of #92).
+// Identifiers are matched by position, not index: 7.1 creates type nodes
+// from JSDoc that 4.9 to 6.0 lack (#52), so the counts differ.
+const jsdocFixture = fileURLToPath(new URL('fixtures/jsdoc/', import.meta.url))
+
+const describeJsdoc = (version: Version) => {
+  using api = new API({ cwd: jsdocFixture, typescript: `typescript-${version}` })
+  const { fileNames, options } = api.parseConfigFile('tsconfig.json')
+  using program = api.createProgram(fileNames, options)
+  const sourceFile = program.getSourceFile('index.js')
+  if (sourceFile === undefined) throw new Error('index.js is not in the program.')
+  // #50: commonJsModuleIndicator is always missing on 7.0.
+  const indicatorBefore = sourceFile.commonJsModuleIndicator !== undefined
+  const { checker } = program.getProject()
+  const identifiers: Node[] = []
+  const collect = (node: Node) => {
+    if (isIdentifier(node)) identifiers.push(node)
+    node.forEachChild(collect)
+  }
+  collect(sourceFile)
+  return {
+    approximations: api.bridge.approximationsOf(program),
+    indicatorBefore,
+    indicatorAfter: sourceFile.commonJsModuleIndicator !== undefined,
+    // #118: a CommonJS file has no module symbol on 4.9 to 6.0, and its
+    // type is any; 7.0 and 7.1 answer the module symbol and its type.
+    moduleSymbol: checker.getSymbolAtLocation(sourceFile)?.name,
+    moduleType: checker.typeToString(checker.getTypeAtLocation(sourceFile)),
+    diagnostics: [...program.getSyntacticDiagnostics(), ...program.getSemanticDiagnostics()].map(
+      ({ code, startPosition }) => ({
+        code,
+        line: startPosition?.line,
+        character: startPosition?.character,
+      }),
+    ),
+    identifiers: identifiers
+      .map((identifier) => ({
+        pos: identifier.pos,
+        end: identifier.end,
+        text: identifier.getText(sourceFile),
+        parent: SyntaxKind[identifier.parent.kind],
+        symbol: checker.getSymbolAtLocation(identifier)?.name,
+        type: checker.typeToString(checker.getTypeAtLocation(identifier)),
+      }))
+      .sort((a, b) => a.pos - b.pos || a.end - b.end),
+  }
+}
+
+const jsdocReference = describeJsdoc('7.1')
+
+describe.each(['4.9', '5.9', '6.0', '7.0'] as const)('JSDoc TypeScript %s', (version) => {
+  it('answers checker questions as TypeScript 7.1 does, by position', () => {
+    const actual = describeJsdoc(version)
+    expect(actual.approximations).toEqual([])
+    expect(actual.diagnostics).toEqual(jsdocReference.diagnostics)
+    expect(jsdocReference.diagnostics).toEqual([{ code: 2322, line: 40, character: 6 }])
+
+    const classic = version !== '7.0'
+    // #50, as recorded above.
+    expect([actual.indicatorBefore, actual.indicatorAfter]).toEqual(
+      classic ? [true, true] : [false, false],
+    )
+    // #118, as recorded above.
+    if (classic) {
+      expect(actual.moduleSymbol).toBeUndefined()
+      expect(actual.moduleType).toBe('any')
+    } else {
+      expect(actual.moduleSymbol).toBe(jsdocReference.moduleSymbol)
+      expect(actual.moduleType).toBe(jsdocReference.moduleType)
+    }
+
+    const referenceByPosition = new Map(
+      jsdocReference.identifiers.map((row) => [`${row.pos}-${row.end}`, row]),
+    )
+    const actualPositions = new Set(actual.identifiers.map((row) => `${row.pos}-${row.end}`))
+    // #52: identifiers inside the type nodes 7.1 creates from JSDoc exist
+    // only on 7.0 and 7.1.
+    const onlyInReference = jsdocReference.identifiers.filter(
+      (row) => !actualPositions.has(`${row.pos}-${row.end}`),
+    )
+    expect(onlyInReference.map((row) => row.text)).toEqual(
+      classic
+        ? ['Point', 'x', 'y', 'Mapper', 'value', 'T', 'T', 'T', 'Point', 'Point', 'Mapper', 'Point']
+        : [],
+    )
+    for (const row of actual.identifiers) {
+      const expected = referenceByPosition.get(`${row.pos}-${row.end}`)
+      if (expected === undefined) throw new Error(`Unexpected identifier ${row.text}.`)
+      // TypeScript 7.0 types an identifier inside a type reference as
+      // `any`; 7.1 fixed it, as in the fixture above.
+      // #118: `module` and `exports` are typed through the missing module
+      // symbol on 4.9 to 6.0, so their type strings differ.
+      const typeDiffers =
+        (version === '7.0' && row.parent === 'TypeReference') ||
+        (classic && (row.text === 'module' || row.text === 'exports'))
+      expect({ ...row, type: typeDiffers ? expected.type : row.type }).toEqual(expected)
+    }
+  })
+})
