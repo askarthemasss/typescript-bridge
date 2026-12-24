@@ -13,7 +13,13 @@ import type {
   TypePredicate,
 } from '../checker'
 import { lazy } from '../lazy'
+import type { DocumentIdentifier } from '../program'
 import type { Declaration, Identifier } from '../typescript71/dist/ast/ast.js'
+import {
+  isExportSpecifier,
+  isIdentifier,
+  isShorthandPropertyAssignment,
+} from '../typescript71/dist/ast/index.js'
 import { CheckFlags } from '../typescript71/enums/checkFlags.js'
 import { ElementFlags } from '../typescript71/enums/elementFlags.js'
 import { IndexKind } from '../typescript71/enums/indexKind.js'
@@ -34,10 +40,20 @@ import { commentToString, type DisplayPart, tagTextToString } from './displayPar
 import { hiddenTupleParameters } from './hiddenTupleParameters'
 import { isReadonlySymbol } from './isReadonlySymbol'
 import { isUnknownSignature } from './isUnknownSignature'
+import { atOneOrMany, oneOrMany } from './oneOrMany'
+import { positionsOf } from './positionsOf'
+import { typeLocationOf } from './typeLocationOf'
 
 type EnumObject = Readonly<Record<string, string | number>>
 
-type ClassicNode = ForeignNode & { getSourceFile: () => { fileName: string } }
+type ClassicNode = ForeignNode & {
+  getSourceFile: () => { fileName: string }
+  /** What the node declares, before merging and late binding. */
+  symbol?: ClassicSymbol
+  name?: ClassicNode
+}
+
+export type ClassicCheckerSourceFile = ClassicNode & { readonly text: string }
 
 export type ClassicSymbol = {
   name: string
@@ -148,6 +164,7 @@ export type ClassicTypeChecker = Readonly<Record<string, unknown>>
 /** The members of the classic `typescript` module that checker translation uses. */
 export type ClassicCheckerTypeScript = {
   version: string
+  SyntaxKind: EnumObject
   SymbolFlags: EnumObject
   TypeFlags: EnumObject
   ObjectFlags: EnumObject
@@ -161,6 +178,7 @@ export type ClassicCheckerTypeScript = {
   getCheckFlags: (symbol: ClassicSymbol) => number
   ModifierFlags: EnumObject
   getDeclarationModifierFlagsFromSymbol: (symbol: ClassicSymbol) => number
+  getTouchingPropertyName: (sourceFile: ClassicCheckerSourceFile, position: number) => ClassicNode
   JsDoc: {
     getJsDocTagsFromDeclarations: (
       declarations: readonly ClassicNode[],
@@ -178,6 +196,7 @@ export const createClassicChecker = (
   ts: ClassicCheckerTypeScript,
   checker: ClassicTypeChecker,
   ast: ForeignAst,
+  sourceFileOf: (file: DocumentIdentifier) => ClassicCheckerSourceFile,
   ensureAlive: () => void = () => {},
 ) => {
   const symbolFlagsOf = createFlagTranslator(ts.SymbolFlags, SymbolFlags)
@@ -505,6 +524,40 @@ export const createClassicChecker = (
     return classic('getUnionType')(members.filter((member) => !isMissing(member))) as ClassicType
   }
 
+  const symbolOfNode = (node: ClassicNode) => {
+    const { symbol, name } = node
+    // A member with a computed name gets its real symbol only when TypeScript looks for it.
+    const isLateBound = symbol?.escapedName === '__computed' && name !== undefined
+    const declared = (isLateBound ? classic('getSymbolAtLocation')(name) : undefined) ?? symbol
+    return declared === undefined
+      ? undefined
+      : toSymbol(classic('getMergedSymbol')(declared) as ClassicSymbol)
+  }
+
+  const nodeAt = (file: DocumentIdentifier, position: number) => {
+    const node = ts.getTouchingPropertyName(sourceFileOf(file), position)
+    // Between two items of a list this is the list itself, which 7.1 has no node for.
+    return ts.SyntaxKind[node.kind] === 'SyntaxList' ? (node.parent as ClassicNode) : node
+  }
+
+  const referencesIn = (sourceFile: ClassicCheckerSourceFile, symbol: CheckerSymbol) => {
+    // TypeScript replaces some symbols with a merged one when it computes types.
+    const current = toSymbol(classic('getMergedSymbol')(symbols.unwrap(symbol)) as ClassicSymbol)
+    const isReference = (node: Identifier) =>
+      methods.getSymbolAtLocation(node) === current ||
+      (isShorthandPropertyAssignment(node.parent) &&
+        methods.getShorthandAssignmentValueSymbol(node.parent) === current) ||
+      (isExportSpecifier(node.parent) &&
+        methods.getExportSpecifierLocalTargetSymbol(node.parent) === current)
+    const nodes = positionsOf(symbol.name, sourceFile.text).map((position) =>
+      ts.getTouchingPropertyName(sourceFile, position),
+    )
+    return nodes.filter((node) => {
+      const wrapped = ast.wrap(node)
+      return isIdentifier(wrapped) && wrapped.text === symbol.name && isReference(wrapped)
+    })
+  }
+
   /** What 5.1 and later answer themselves. */
   const symbolFlagsThroughAliases = (symbol: CheckerSymbol, excludeTypeOnlyMeanings = false) => {
     const isTypeOnly = () =>
@@ -515,7 +568,7 @@ export const createClassicChecker = (
 
   const handwritten: Partial<Checker> = {
     getTypeAtLocation: (node) => {
-      const location = ast.unwrap(node)
+      const location = ast.unwrap(typeLocationOf(node))
       // Classic TypeScript assumes declaration nodes have a parent, which a source file lacks.
       if (node.kind === SyntaxKind.SourceFile) {
         const symbol = classic('getSymbolAtLocation')(location)
@@ -534,6 +587,18 @@ export const createClassicChecker = (
           excludeGlobals,
         ),
       ),
+    getSymbolOfNode: (node) => symbolOfNode(ast.unwrap(node) as ClassicNode),
+    getSymbolOfDeclaration: (node) =>
+      symbolOfNode(ast.unwrap(node) as ClassicNode) as CheckerSymbol,
+    getSymbolOfSourceFile: oneOrMany((file) => symbolOfNode(sourceFileOf(file))),
+    getSymbolAtPosition: atOneOrMany((file, position) =>
+      toOptionalSymbol(classic('getSymbolAtLocation')(nodeAt(file, position))),
+    ),
+    getTypeAtPosition: atOneOrMany((file, position) =>
+      methods.getTypeAtLocation(ast.wrap(nodeAt(file, position))),
+    ),
+    getReferencesToSymbolInFile: (file, symbol) =>
+      referencesIn(sourceFileOf(file), symbol).map(handleOf),
     getTargetSymbol: (symbol) => toSymbol(targetSymbolOf(symbols.unwrap(symbol))),
     getNonMissingTypeOfSymbol: (symbol) => toType(nonMissingTypeOf(symbols.unwrap(symbol))),
     getSymbolFlags: (symbol, excludeTypeOnlyMeanings) => {
@@ -657,6 +722,12 @@ export const classicCheckerCapability = (
     case 'getJsDocTagsOfSymbol':
     case 'getParentOfSymbol':
     // Rebuilt from other answers, as they are not on the classic checker.
+    case 'getSymbolOfNode':
+    case 'getSymbolOfDeclaration':
+    case 'getSymbolOfSourceFile':
+    case 'getSymbolAtPosition':
+    case 'getTypeAtPosition':
+    case 'getReferencesToSymbolInFile':
     case 'getTargetSymbol':
     case 'getNonMissingTypeOfSymbol':
     case 'getResolvedSymbol':

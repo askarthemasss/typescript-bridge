@@ -18,12 +18,24 @@ const asyncDisposeSymbol: typeof Symbol.asyncDispose =
 
 type Promised<F> = F extends (...args: infer A) => infer R ? (...args: A) => Promise<R> : never
 
+type PromisedOverloads<F> = F extends {
+  (...args: infer One): infer Result
+  (...args: infer Many): infer Results
+}
+  ? { (...args: One): Promise<Result>; (...args: Many): Promise<Results> }
+  : never
+
+/** The methods that also take a list. */
+type ListMethod = 'getSymbolAtPosition' | 'getSymbolOfSourceFile' | 'getTypeAtPosition'
+
 /**
  * The checker of the asynchronous API: TypeScript 7.1's checker methods, each returning a
  * Promise. The symbols, types and signatures it resolves to are those of the synchronous
  * API, whose own methods answer synchronously.
  */
-export type AsyncChecker = { [Method in keyof Checker]: Promised<Checker[Method]> }
+export type AsyncChecker = {
+  [Method in Exclude<keyof Checker, ListMethod>]: Promised<Checker[Method]>
+} & { [Method in ListMethod]: PromisedOverloads<Checker[Method]> }
 
 export type AsyncProject = {
   readonly program: AsyncProgram

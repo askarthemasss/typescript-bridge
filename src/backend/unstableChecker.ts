@@ -15,11 +15,16 @@ import {
 } from '../checker'
 import type { CompilerOptions } from '../compilerOptions'
 import { lazy } from '../lazy'
+import type { DocumentIdentifier } from '../program'
 import type {
   ConstructorDeclaration,
   Declaration,
   Identifier,
+  Node,
+  SourceFile,
 } from '../typescript71/dist/ast/ast.js'
+import { getTouchingPropertyName } from '../typescript71/dist/ast/astnav.js'
+import { isIdentifier, isPartOfTypeNode, isQualifiedName } from '../typescript71/dist/ast/is.js'
 import { getCombinedModifierFlags } from '../typescript71/dist/ast/utils.js'
 import { CheckFlags } from '../typescript71/enums/checkFlags.js'
 import { ElementFlags } from '../typescript71/enums/elementFlags.js'
@@ -33,9 +38,12 @@ import { createCheckerMethods } from './createCheckerMethods'
 import { createMethodLookup } from './createMethodLookup'
 import { createTypeTests, type TypeTests } from './createTypeTests'
 import { createWrapperPairs, type WrapperPairs } from './createWrapperPairs'
+import { declaredSymbol } from './declaredSymbol'
 import { hiddenTupleParameters } from './hiddenTupleParameters'
 import { isReadonlySymbol } from './isReadonlySymbol'
 import { isUnknownSignature } from './isUnknownSignature'
+import { atOneOrMany, oneOrMany } from './oneOrMany'
+import { typeLocationOf } from './typeLocationOf'
 
 /** The internal name of a #private member, such as `__#1@#p`. */
 const privateNameMangling = /^__#\d+@/
@@ -140,6 +148,9 @@ const emulatedMethods = [
   'getTypeOfPropertyOfType',
   'getIndexInfoOfType',
   'getIndexTypeOfType',
+  'getSymbolOfNode',
+  'getSymbolOfDeclaration',
+  'getSymbolOfSourceFile',
   'getTargetSymbol',
   'getSymbolFlags',
   'getSymbolsOfParameterPropertyDeclaration',
@@ -173,6 +184,13 @@ export const createUnstableChecker = (
   ast: UnstableAst,
   version: string,
   { strict = true, strictBindCallApply = strict }: CompilerOptions,
+  {
+    fileNameOf,
+    sourceFileOf,
+  }: {
+    fileNameOf: (file: DocumentIdentifier) => string
+    sourceFileOf: (file: DocumentIdentifier) => ForeignNode
+  },
   ensureAlive: () => void = () => {},
 ) => {
   const symbolFlagsOf = createFlagTranslator(module.SymbolFlags, SymbolFlags)
@@ -468,7 +486,54 @@ export const createUnstableChecker = (
     return first
   }
 
+  const symbolOf = (node: Node, method: CheckerMethod) =>
+    declaredSymbol(node, methods, () => {
+      throw new UnavailableError(`checker.${method}`, version)
+    })
+
+  /** The type a name in a type such as `Name<string>` stands for, where 7.0 answers `any`. */
+  const typeOfTypeName = (node: Node) => {
+    const isTypeName = (isIdentifier(node) || isQualifiedName(node)) && isPartOfTypeNode(node)
+    const symbol = isTypeName ? methods.getSymbolAtLocation(node) : undefined
+    return symbol && methods.getDeclaredTypeOfSymbol(symbol)
+  }
+
+  /** Methods 7.0 has too, but whose arguments or answers need more than wrapping. */
+  const adjusted: Pick<
+    Checker,
+    | 'getTypeAtLocation'
+    | 'getTypeAtPosition'
+    | 'getSymbolAtPosition'
+    | 'getReferencesToSymbolInFile'
+  > = {
+    getTypeAtLocation: (node) =>
+      typeOfTypeName(node) ??
+      toType(unstable('getTypeAtLocation')(ast.unwrap(typeLocationOf(node))) as UnstableType),
+    getTypeAtPosition: atOneOrMany((file, position) => {
+      const sourceFile = ast.wrap(sourceFileOf(file)) as SourceFile
+      return (
+        typeOfTypeName(getTouchingPropertyName(sourceFile, position)) ??
+        toOptionalType(unstable('getTypeAtPosition')(fileNameOf(file), position))
+      )
+    }),
+    getSymbolAtPosition: atOneOrMany((file, position) =>
+      toOptionalSymbol(unstable('getSymbolAtPosition')(fileNameOf(file), position)),
+    ),
+    getReferencesToSymbolInFile: (file, symbol) =>
+      (
+        unstable('getReferencesToSymbolInFile')(
+          fileNameOf(file),
+          symbols.unwrap(symbol),
+        ) as readonly UnstableNodeHandle[]
+      ).map(handleOf),
+  }
+
   const handwritten: Pick<Checker, EmulatedMethod> = {
+    getSymbolOfNode: (node) => symbolOf(node, 'getSymbolOfNode'),
+    getSymbolOfDeclaration: (node) => symbolOf(node, 'getSymbolOfDeclaration') as CheckerSymbol,
+    getSymbolOfSourceFile: oneOrMany((file) =>
+      toOptionalSymbol(unstable('getSymbolAtLocation')(sourceFileOf(file))),
+    ),
     getParentOfSymbol: (symbol) => symbol.getParent(),
     getExportSymbolOfSymbol: (symbol) => toSymbol(symbols.unwrap(symbol).getExportSymbol()),
     getTypeOfPropertyOfType: (type, propertyName) => {
@@ -573,7 +638,7 @@ export const createUnstableChecker = (
         typePredicate: toTypePredicate,
       },
     },
-    handwritten,
+    { ...adjusted, ...handwritten },
   )
   return methods
 }
