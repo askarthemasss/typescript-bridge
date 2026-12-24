@@ -12,4 +12,6 @@ if ! git diff --cached --quiet; then
   git commit -m "release: $TAG"
 fi
 git tag "$TAG"
+# Hands `GH_TOKEN` to git for this push, as the checkout keeps no credentials.
+gh auth setup-git
 git push --atomic origin HEAD:refs/heads/main "refs/tags/$TAG"

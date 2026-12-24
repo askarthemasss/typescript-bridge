@@ -17,12 +17,18 @@ jobs:
       matrix:
         node-version: [22, 24]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/install
         with:
           node-version: ${{ matrix.node-version }}
+      # Fails on workflow changes that would weaken the release or CI, such as unpinned actions.
+      - if: matrix.node-version == 24
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
+          min-severity: medium
       - run: bash scripts/check.sh
       - run: npm run build
       - if: matrix.node-version == 24
@@ -51,17 +57,18 @@ jobs:
           - node-version: 22.12.0
             typescript: typescript-4.9 typescript-5.0 typescript-5.9 typescript-6.0 typescript-7.0 typescript-7.1
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/install
         with:
           node-version: 24
       - run: npm run build
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node-version }}
-      - run: node scripts/smoke-dist.cjs ${{ matrix.typescript }}
+          package-manager-cache: false
+      - run: node --throw-deprecation scripts/smoke-dist.cjs ${{ matrix.typescript }}
 
   # Installs the packed tarball into a new project and uses it as a consumer does: through
   # `exports` in both module formats, and with its declarations type-checked.
@@ -74,7 +81,7 @@ jobs:
         # Jobs on the arm64 `macos-latest` often fail without starting, for lack of free runners.
         os: [ubuntu-latest, windows-latest, macos-26-intel]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/install
