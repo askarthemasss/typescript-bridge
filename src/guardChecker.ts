@@ -14,8 +14,8 @@ export const guardChecker = (checker: Checker, ensureAlive: () => void) =>
   ) as Checker
 
 /**
- * Makes every method of a symbol, type or signature run `ensureAlive` first. Getters stay as
- * they are, so reading a property does not do any work it did not do before.
+ * Makes every method of a symbol, type or signature run `ensureAlive` first.
+ * Properties stay readable, as in 7.1.
  */
 export const guardMethods = <T extends object>(target: T, ensureAlive: () => void): T => {
   for (const key of Reflect.ownKeys(target)) {

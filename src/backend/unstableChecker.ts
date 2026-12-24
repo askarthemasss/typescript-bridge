@@ -1,5 +1,6 @@
-import type { ForeignAst, ForeignNode } from '../ast/createForeignAst'
+import type { ForeignNode } from '../ast/createForeignAst'
 import { createEnumTranslator, createFlagTranslator } from '../ast/enumTranslator'
+import type { UnstableAst } from '../ast/unstableAst'
 import type { Capability } from '../capability'
 import type {
   Checker,
@@ -117,7 +118,7 @@ export const unstableCheckerCapability = (
 export const createUnstableChecker = (
   module: UnstableCheckerModule,
   checker: UnstableChecker,
-  ast: ForeignAst,
+  ast: UnstableAst,
   version: string,
   ensureAlive: () => void = () => {},
 ) => {
@@ -137,11 +138,15 @@ export const createUnstableChecker = (
   const handleOf = (handle: UnstableNodeHandle) => {
     const cached = handles.get(handle)
     if (cached !== undefined) return cached
-    const resolved = handle.resolve()
     const wrapped: NodeHandle<Declaration> = {
-      kind: resolved === undefined ? (handle.kind as never) : ast.wrap(resolved).kind,
+      kind: ast.syntaxKindOf(handle.kind),
       path: handle.path,
-      resolve: () => (resolved === undefined ? undefined : (ast.wrap(resolved) as Declaration)),
+      // Resolving asks the server, so it waits until the caller wants the node, as in 7.1.
+      resolve: () => {
+        ensureAlive()
+        const resolved = handle.resolve()
+        return resolved === undefined ? undefined : (ast.wrap(resolved) as Declaration)
+      },
     }
     handles.set(handle, wrapped)
     return wrapped

@@ -67,7 +67,7 @@ export const createUnstableAst = (module: UnstableAstModule) => {
     }
   }
 
-  return createForeignAst({
+  const ast = createForeignAst({
     kindOf: (node) => syntaxKindOf(node.kind),
     posOf: (node) => node.pos,
     nodeFlagsOf: (node) => nodeFlagsOf(node.flags),
@@ -87,4 +87,7 @@ export const createUnstableAst = (module: UnstableAstModule) => {
       getLineStarts: (sourceFile) => (sourceFile as UnstableSourceFile).getLineStarts(),
     },
   })
+  return { ...ast, syntaxKindOf }
 }
+
+export type UnstableAst = ReturnType<typeof createUnstableAst>
