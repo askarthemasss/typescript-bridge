@@ -13,8 +13,11 @@ import type {
   TypePredicate,
 } from '../checker'
 import { lazy } from '../lazy'
-import type { Declaration } from '../typescript71/dist/ast/ast.js'
+import type { Declaration, Identifier } from '../typescript71/dist/ast/ast.js'
+import { CheckFlags } from '../typescript71/enums/checkFlags.js'
 import { ElementFlags } from '../typescript71/enums/elementFlags.js'
+import { IndexKind } from '../typescript71/enums/indexKind.js'
+import { ModifierFlags } from '../typescript71/enums/modifierFlags.js'
 import { ObjectFlags } from '../typescript71/enums/objectFlags.js'
 import { SymbolFlags } from '../typescript71/enums/symbolFlags.js'
 import { SymbolFormatFlags } from '../typescript71/enums/symbolFormatFlags.js'
@@ -22,12 +25,15 @@ import { SyntaxKind } from '../typescript71/enums/syntaxKind.js'
 import { TypeFlags } from '../typescript71/enums/typeFlags.js'
 import { TypeFormatFlags } from '../typescript71/enums/typeFormatFlags.js'
 import { TypePredicateKind } from '../typescript71/enums/typePredicateKind.js'
+import { aliasedFlags } from './aliasedFlags'
 import { createCheckerMethods } from './createCheckerMethods'
 import { createMethodLookup } from './createMethodLookup'
 import { createTypeTests, type TypeTests } from './createTypeTests'
 import { createWrapperPairs, type WrapperPairs } from './createWrapperPairs'
 import { commentToString, type DisplayPart, tagTextToString } from './displayParts'
 import { hiddenTupleParameters } from './hiddenTupleParameters'
+import { isReadonlySymbol } from './isReadonlySymbol'
+import { isUnknownSignature } from './isUnknownSignature'
 
 type EnumObject = Readonly<Record<string, string | number>>
 
@@ -42,6 +48,9 @@ export type ClassicSymbol = {
   parent?: ClassicSymbol
   members?: ReadonlyMap<string, ClassicSymbol>
   exports?: ReadonlyMap<string, ClassicSymbol>
+  /** What a member of an instantiated type was made from, which 5.0 moved to `links`. */
+  target?: ClassicSymbol
+  links?: { target?: ClassicSymbol }
   getDocumentationComment: (checker: unknown) => readonly DisplayPart[]
 }
 
@@ -148,6 +157,10 @@ export type ClassicCheckerTypeScript = {
   TypeFormatFlags: EnumObject
   SymbolFormatFlags: EnumObject
   TypePredicateKind: EnumObject
+  CheckFlags: EnumObject
+  getCheckFlags: (symbol: ClassicSymbol) => number
+  ModifierFlags: EnumObject
+  getDeclarationModifierFlagsFromSymbol: (symbol: ClassicSymbol) => number
   JsDoc: {
     getJsDocTagsFromDeclarations: (
       declarations: readonly ClassicNode[],
@@ -180,6 +193,8 @@ export const createClassicChecker = (
   const writeOutAlias = ts.NodeBuilderFlags.InTypeAlias as number
   const hasRestParameter = ts.SignatureFlags.HasRestParameter as number
   const neverIntersection = ts.ObjectFlags.IsNeverIntersection as number
+  const modifierFlagsOf = createFlagTranslator(ts.ModifierFlags, ModifierFlags)
+  const checkFlagsOf = createFlagTranslator(ts.CheckFlags, CheckFlags)
   const abstractSignature = ts.SignatureFlags.Abstract as number
 
   const classic = createMethodLookup(checker, ts.version)
@@ -470,6 +485,34 @@ export const createClassicChecker = (
     type: toOptionalType(predicate.type),
   })
 
+  const toClassicTypeFormatFlags = createFlagTranslator(TypeFormatFlags, ts.TypeFormatFlags)
+  const toClassicPredicateKind = createEnumTranslator(TypePredicateKind, ts.TypePredicateKind, 0)
+
+  const targetSymbolOf = (symbol: ClassicSymbol) => {
+    if ((checkFlagsOf(ts.getCheckFlags(symbol)) & CheckFlags.Instantiated) === 0) return symbol
+    return symbol.links?.target ?? symbol.target ?? symbol
+  }
+
+  const nonMissingTypeOf = (symbol: ClassicSymbol) => {
+    const type = classic('getTypeOfSymbol')(symbol) as ClassicType
+    if ((symbolFlagsOf(symbol.flags) & SymbolFlags.Optional) === 0) return type
+    // Only `exactOptionalPropertyTypes` gives optional properties an `undefined` of their own.
+    const isMissing = (member: ClassicType) =>
+      (typeFlagsOf(member.flags) & TypeFlags.Undefined) !== 0 &&
+      member !== classic('getUndefinedType')()
+    const members = type.types ?? [type]
+    if (!members.some(isMissing)) return type
+    return classic('getUnionType')(members.filter((member) => !isMissing(member))) as ClassicType
+  }
+
+  /** What 5.1 and later answer themselves. */
+  const symbolFlagsThroughAliases = (symbol: CheckerSymbol, excludeTypeOnlyMeanings = false) => {
+    const isTypeOnly = () =>
+      classic('getTypeOnlyAliasDeclaration')(symbols.unwrap(symbol)) !== undefined
+    if (excludeTypeOnlyMeanings && isTypeOnly()) return symbol.flags
+    return aliasedFlags(symbol, methods)
+  }
+
   const handwritten: Partial<Checker> = {
     getTypeAtLocation: (node) => {
       const location = ast.unwrap(node)
@@ -491,6 +534,64 @@ export const createClassicChecker = (
           excludeGlobals,
         ),
       ),
+    getTargetSymbol: (symbol) => toSymbol(targetSymbolOf(symbols.unwrap(symbol))),
+    getNonMissingTypeOfSymbol: (symbol) => toType(nonMissingTypeOf(symbols.unwrap(symbol))),
+    getSymbolFlags: (symbol, excludeTypeOnlyMeanings) => {
+      if (typeof checker.getSymbolFlags !== 'function')
+        return symbolFlagsThroughAliases(symbol, excludeTypeOnlyMeanings)
+      const flags = classic('getSymbolFlags')(symbols.unwrap(symbol), excludeTypeOnlyMeanings)
+      return flags === ts.SymbolFlags.All ? SymbolFlags.All : symbolFlagsOf(flags as number)
+    },
+    isReadonlySymbol: (symbol) =>
+      isReadonlySymbol(
+        symbol,
+        {
+          checkFlags: checkFlagsOf(ts.getCheckFlags(symbols.unwrap(symbol))),
+          // Includes the modifiers that JSDoc tags stand for, which are not in the syntax tree.
+          modifierFlags: () =>
+            modifierFlagsOf(ts.getDeclarationModifierFlagsFromSymbol(symbols.unwrap(symbol))),
+        },
+        methods,
+      ),
+    getResolvedSymbol: (node) =>
+      methods.resolveName(node.text, SymbolFlags.Value | SymbolFlags.ExportValue, node),
+    getSymbolsOfParameterPropertyDeclaration: (node) => {
+      const [parameter, property] = classic('getSymbolsOfParameterPropertyDeclaration')(
+        ast.unwrap(node),
+        (node.name as Identifier).text,
+      ) as [ClassicSymbol, ClassicSymbol]
+      return { parameter: toSymbol(parameter), property: toSymbol(property) }
+    },
+    getReducedType: (type) => type.getReducedType(),
+    getConstraintOfTypeParameter: (type) => type.getConstraint(),
+    isTupleTypeTarget: (type) => type.isTupleTypeTarget(),
+    isUnknownSignature,
+    getRestTypeOfSignature: (signature) => {
+      const position = signature.getParameters().length - 1
+      const parameter = signature.getParameters()[position]
+      const restType = () => {
+        if (!signature.hasRestParameter || parameter === undefined) return undefined
+        const type = methods.getTypeOfSymbol(parameter)
+        if (!type.isTupleType()) return type
+        const { elementFlags, fixedLength } = type.getTarget()
+        return elementFlags.some((flags) => (flags & ElementFlags.Variable) !== 0)
+          ? methods.getParameterType(signature, position + fixedLength)
+          : undefined
+      }
+      // TypeScript itself takes the element type of what a tuple repeats, not that type as it is.
+      const type = restType()
+      return (type && methods.getIndexTypeOfType(type, IndexKind.Number)) ?? methods.getAnyType()
+    },
+    typePredicateToString: (predicate, enclosingDeclaration, flags) =>
+      classic('typePredicateToString')(
+        {
+          ...predicate,
+          kind: toClassicPredicateKind(predicate.kind),
+          type: predicate.type && types.unwrap(predicate.type),
+        },
+        enclosingDeclaration && ast.unwrap(enclosingDeclaration),
+        flags && toClassicTypeFormatFlags(flags),
+      ) as string,
     getBaseTypes: (type) => {
       const classicType = types.unwrap(type)
       return classicType.isClassOrInterface()
@@ -519,7 +620,7 @@ export const createClassicChecker = (
       ),
   }
 
-  return createCheckerMethods(
+  const methods = createCheckerMethods(
     classic,
     {
       toForeign: {
@@ -529,7 +630,7 @@ export const createClassicChecker = (
         signature: signatures.unwrap,
         symbolFlags: toClassicSymbolFlags,
         typeFlags: createFlagTranslator(TypeFlags, ts.TypeFlags),
-        typeFormatFlags: createFlagTranslator(TypeFormatFlags, ts.TypeFormatFlags),
+        typeFormatFlags: toClassicTypeFormatFlags,
         symbolFormatFlags: createFlagTranslator(SymbolFormatFlags, ts.SymbolFormatFlags),
       },
       fromForeign: {
@@ -542,6 +643,7 @@ export const createClassicChecker = (
     },
     handwritten,
   )
+  return methods
 }
 
 /** How a classic checker provides a method of 7.1's checker. */
@@ -554,7 +656,19 @@ export const classicCheckerCapability = (
     case 'getDocumentationCommentOfSymbol':
     case 'getJsDocTagsOfSymbol':
     case 'getParentOfSymbol':
+    // Rebuilt from other answers, as they are not on the classic checker.
+    case 'getTargetSymbol':
+    case 'getNonMissingTypeOfSymbol':
+    case 'getResolvedSymbol':
+    case 'getReducedType':
+    case 'getConstraintOfTypeParameter':
+    case 'getRestTypeOfSignature':
+    case 'isReadonlySymbol':
+    case 'isTupleTypeTarget':
+    case 'isUnknownSignature':
       return 'emulated'
+    case 'getSymbolFlags':
+      return typeof checker.getSymbolFlags === 'function' ? 'native' : 'emulated'
     default: {
       const name = method === 'getMemberInModuleExports' ? 'tryGetMemberInModuleExports' : method
       return typeof checker[name] === 'function' ? 'native' : 'unavailable'

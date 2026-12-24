@@ -15,18 +15,27 @@ import {
 } from '../checker'
 import type { CompilerOptions } from '../compilerOptions'
 import { lazy } from '../lazy'
-import type { Declaration } from '../typescript71/dist/ast/ast.js'
+import type {
+  ConstructorDeclaration,
+  Declaration,
+  Identifier,
+} from '../typescript71/dist/ast/ast.js'
+import { getCombinedModifierFlags } from '../typescript71/dist/ast/utils.js'
+import { CheckFlags } from '../typescript71/enums/checkFlags.js'
 import { ElementFlags } from '../typescript71/enums/elementFlags.js'
 import { IndexKind } from '../typescript71/enums/indexKind.js'
 import { ObjectFlags } from '../typescript71/enums/objectFlags.js'
 import { SymbolFlags } from '../typescript71/enums/symbolFlags.js'
 import { TypeFlags } from '../typescript71/enums/typeFlags.js'
 import { TypePredicateKind } from '../typescript71/enums/typePredicateKind.js'
+import { aliasedFlags } from './aliasedFlags'
 import { createCheckerMethods } from './createCheckerMethods'
 import { createMethodLookup } from './createMethodLookup'
 import { createTypeTests, type TypeTests } from './createTypeTests'
 import { createWrapperPairs, type WrapperPairs } from './createWrapperPairs'
 import { hiddenTupleParameters } from './hiddenTupleParameters'
+import { isReadonlySymbol } from './isReadonlySymbol'
+import { isUnknownSignature } from './isUnknownSignature'
 
 /** The internal name of a #private member, such as `__#1@#p`. */
 const privateNameMangling = /^__#\d+@/
@@ -37,6 +46,7 @@ type UnstableNodeHandle = { kind: number; path: string; resolve: () => ForeignNo
 
 type UnstableSymbol = {
   id: number
+  checkFlags: number
   name: string
   escapedName: string
   flags: number
@@ -130,6 +140,15 @@ const emulatedMethods = [
   'getTypeOfPropertyOfType',
   'getIndexInfoOfType',
   'getIndexTypeOfType',
+  'getTargetSymbol',
+  'getSymbolFlags',
+  'getSymbolsOfParameterPropertyDeclaration',
+  'getNonMissingTypeOfSymbol',
+  'getReducedType',
+  'isReadonlySymbol',
+  'isTupleTypeTarget',
+  'isUnknownSignature',
+  'typePredicateToString',
 ] as const satisfies readonly CheckerMethod[]
 
 type EmulatedMethod = (typeof emulatedMethods)[number]
@@ -431,6 +450,24 @@ export const createUnstableChecker = (
     type: toOptionalType(predicate.type),
   })
 
+  const nonMissingTypeOf = (symbol: UnstableSymbol) => {
+    const type = unstable('getTypeOfSymbol')(symbol) as UnstableType
+    if ((symbolFlagsOf(symbol.flags) & SymbolFlags.Optional) === 0) return type
+    // Only `exactOptionalPropertyTypes` gives optional properties an `undefined` of their own.
+    const isMissing = (member: UnstableType) =>
+      (typeFlagsOf(member.flags) & TypeFlags.Undefined) !== 0 &&
+      member !== unstable('getUndefinedType')()
+    const isUnion = (typeFlagsOf(type.flags) & TypeFlags.Union) !== 0
+    const members = (isUnion ? type.getTypes() : undefined) ?? [type]
+    if (!members.some(isMissing)) return type
+    const [first = unstable('getNeverType')() as UnstableType, ...others] = members.filter(
+      (member) => !isMissing(member),
+    )
+    // There is no way to ask for the union of what is left.
+    if (others.length > 0) throw new UnavailableError('checker.getNonMissingTypeOfSymbol', version)
+    return first
+  }
+
   const handwritten: Pick<Checker, EmulatedMethod> = {
     getParentOfSymbol: (symbol) => symbol.getParent(),
     getExportSymbolOfSymbol: (symbol) => toSymbol(symbols.unwrap(symbol).getExportSymbol()),
@@ -446,13 +483,76 @@ export const createUnstableChecker = (
     },
     getIndexTypeOfType: (type, kind) =>
       toOptionalType(indexInfoOf(types.unwrap(type), kind)?.valueType),
+    getTargetSymbol: (symbol) => {
+      const isInstantiated = (candidate: UnstableSymbol) =>
+        (candidate.checkFlags & CheckFlags.Instantiated) !== 0
+      const instantiated = symbols.unwrap(symbol)
+      if (!isInstantiated(instantiated)) return symbol
+      const target = instantiated.getParent()?.getMembers().get(instantiated.escapedName)
+      if (target === undefined || isInstantiated(target))
+        throw new UnavailableError('checker.getTargetSymbol', version)
+      return toSymbol(target)
+    },
+    getSymbolFlags: (symbol, excludeTypeOnlyMeanings = false) => {
+      if (excludeTypeOnlyMeanings && (symbol.flags & SymbolFlags.Alias) !== 0)
+        throw new UnavailableError('checker.getSymbolFlags', version)
+      return aliasedFlags(symbol, methods)
+    },
+    getSymbolsOfParameterPropertyDeclaration: (node) => {
+      const declaringConstructor = node.parent as ConstructorDeclaration
+      const name = (node.name as Identifier).text
+      // Only the parameter is in scope in the body, and only the property is a member.
+      const parameter =
+        declaringConstructor.body &&
+        methods.resolveName(
+          name,
+          SymbolFlags.FunctionScopedVariable,
+          declaringConstructor.body,
+          true,
+        )
+      const property = methods
+        .getTypeAtLocation(declaringConstructor.parent)
+        .getSymbol()
+        ?.getMembers()
+        .get(parameter?.escapedName ?? '')
+      if (parameter === undefined || property === undefined)
+        throw new TypeError('The node is not a parameter that declares a property.')
+      return { parameter, property }
+    },
+    getNonMissingTypeOfSymbol: (symbol) => toType(nonMissingTypeOf(symbols.unwrap(symbol))),
+    getReducedType: (type) => type.getReducedType(),
+    isReadonlySymbol: (symbol) =>
+      isReadonlySymbol(
+        symbol,
+        {
+          checkFlags: symbols.unwrap(symbol).checkFlags,
+          modifierFlags: () => {
+            const declaration = symbol.valueDeclaration?.resolve()
+            return declaration === undefined ? 0 : getCombinedModifierFlags(declaration)
+          },
+        },
+        methods,
+      ),
+    isTupleTypeTarget: (type) => type.isTupleTypeTarget(),
+    isUnknownSignature,
+    typePredicateToString: ({ kind, parameterName, type }, enclosingDeclaration, flags) => {
+      const isAssertion =
+        kind === TypePredicateKind.AssertsThis || kind === TypePredicateKind.AssertsIdentifier
+      return [
+        ...(isAssertion ? ['asserts'] : []),
+        parameterName ?? 'this',
+        ...(type === undefined
+          ? []
+          : ['is', methods.typeToString(type, enclosingDeclaration, flags)]),
+      ].join(' ')
+    },
   }
 
   // 7.0 exports no TypeFormatFlags or SymbolFormatFlags; its checker is the same Go code
   // that 7.1 grew from, so the flags pass through.
   const sameFlags = (flags: number) => flags
 
-  return createCheckerMethods(
+  const methods = createCheckerMethods(
     unstable,
     {
       toForeign: {
@@ -475,4 +575,5 @@ export const createUnstableChecker = (
     },
     handwritten,
   )
+  return methods
 }
