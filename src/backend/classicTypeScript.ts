@@ -88,7 +88,11 @@ export type ClassicParsedCommandLine = {
 
 export type ClassicReadConfigFileResult = { config?: unknown; error?: ClassicDiagnostic }
 
-export type ClassicSourceFile = ForeignNode & { fileName: string; text: string }
+export type ClassicSourceFile = ForeignNode & {
+  fileName: string
+  text: string
+  getSourceFile: () => ClassicSourceFile
+}
 
 export type ClassicMessageChain = {
   messageText: string

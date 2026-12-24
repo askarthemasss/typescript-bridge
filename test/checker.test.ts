@@ -94,15 +94,7 @@ const reference = describeFixture('7.1')
 describe.each(['4.9', '5.9', '6.0', '7.0'] as const)('TypeScript %s', (version) => {
   it('answers checker questions as TypeScript 7.1 does', () => {
     expect(reference.length).toBeGreaterThan(30)
-    const answers = describeFixture(version).map((answer, index) => {
-      const expected = reference[index]
-      // TypeScript 7.0 types an identifier inside a type reference as `any`; 7.1 fixed it.
-      if (version === '7.0' && answer.parent === 'TypeReference' && expected !== undefined) {
-        expect(answer.type.string).toBe('any')
-        return { ...answer, type: expected.type }
-      }
-      return answer
-    })
+    const answers = describeFixture(version)
     const comparable = (value: unknown, expected: unknown): unknown =>
       value === 'unavailable'
         ? expected
@@ -448,13 +440,9 @@ describe.each(['4.9', '5.9', '6.0', '7.0'] as const)('JSDoc TypeScript %s', (ver
     for (const row of actual.identifiers) {
       const expected = referenceByPosition.get(`${row.pos}-${row.end}`)
       if (expected === undefined) throw new Error(`Unexpected identifier ${row.text}.`)
-      // TypeScript 7.0 types an identifier inside a type reference as
-      // `any`; 7.1 fixed it, as in the fixture above.
       // #118: `module` and `exports` are typed through the missing module
       // symbol on 4.9 to 6.0, so their type strings differ.
-      const typeDiffers =
-        (version === '7.0' && row.parent === 'TypeReference') ||
-        (classic && (row.text === 'module' || row.text === 'exports'))
+      const typeDiffers = classic && (row.text === 'module' || row.text === 'exports')
       expect({ ...row, type: typeDiffers ? expected.type : row.type }).toEqual(expected)
     }
   })

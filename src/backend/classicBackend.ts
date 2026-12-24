@@ -228,15 +228,14 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
 
   const wrapProgram = (program: ClassicProgram, compiledOptions: CompilerOptions): Program => {
     const guard = createDisposeGuard('program')
+    const sourceFileOf = (file: DocumentIdentifier) => {
+      const fileName = toFileName(file, currentDirectory)
+      const sourceFile = program.getSourceFile(fileName)
+      if (sourceFile === undefined) throw new Error(`source file not found: ${fileName}`)
+      return sourceFile
+    }
     const sourceFilesOf = (file: DocumentIdentifier | readonly DocumentIdentifier[] | undefined) =>
-      file === undefined
-        ? undefined
-        : (Array.isArray(file) ? file : [file]).map((one: DocumentIdentifier) => {
-            const fileName = toFileName(one, currentDirectory)
-            const sourceFile = program.getSourceFile(fileName)
-            if (sourceFile === undefined) throw new Error(`source file not found: ${fileName}`)
-            return sourceFile
-          })
+      file === undefined ? undefined : (Array.isArray(file) ? file : [file]).map(sourceFileOf)
     const perFile =
       (collect: (sourceFile?: ClassicSourceFile) => readonly ClassicDiagnostic[]) =>
       (file?: DocumentIdentifier | readonly DocumentIdentifier[]) => {
@@ -259,7 +258,7 @@ export const createClassicBackend = (ts: ClassicTypeScript, currentDirectory: st
       (): Project => ({
         program: wrapped,
         checker: guardChecker(
-          createClassicChecker(ts, program.getTypeChecker(), ast, guard.ensureAlive),
+          createClassicChecker(ts, program.getTypeChecker(), ast, sourceFileOf, guard.ensureAlive),
           guard.ensureAlive,
         ),
         configFileName: undefined,

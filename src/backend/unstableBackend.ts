@@ -321,6 +321,12 @@ export const createUnstableBackend = (
       snapshot.dispose()
       virtualConfigs.delete(configName)
     }
+    const fileNameOf = (file: DocumentIdentifier) => toFileName(file, currentDirectory)
+    const sourceFileOf = (file: DocumentIdentifier) => {
+      const sourceFile = native.getSourceFile(fileNameOf(file))
+      if (sourceFile === undefined) throw new Error(`source file not found: ${fileNameOf(file)}`)
+      return sourceFile
+    }
     const projectOf = lazy(
       (): Project => ({
         program,
@@ -331,6 +337,7 @@ export const createUnstableBackend = (
             ast,
             version,
             compiledOptions,
+            { fileNameOf, sourceFileOf },
             guard.ensureAlive,
           ),
           guard.ensureAlive,

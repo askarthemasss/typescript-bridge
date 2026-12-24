@@ -80,7 +80,14 @@ type MethodKinds<Method extends (...args: never) => unknown> = {
  */
 export const checkerMethodKinds = {
   getSymbolAtLocation: { args: ['node'], result: 'symbol?' },
+  getSymbolOfNode: { args: ['node'], result: 'symbol?' },
+  getSymbolOfDeclaration: { args: ['node'], result: 'symbol' },
+  // The kinds of the overload for lists, which the types show last.
+  getSymbolOfSourceFile: { args: ['value'], result: 'value' },
+  getSymbolAtPosition: { args: ['value', 'value'], result: 'value' },
+  getReferencesToSymbolInFile: { args: ['value', 'symbol'], result: 'value' },
   getTypeAtLocation: { args: ['node'], result: 'type' },
+  getTypeAtPosition: { args: ['value', 'value'], result: 'value' },
   getTypeOfSymbol: { args: ['symbol'], result: 'type' },
   getTypeOfSymbolAtLocation: { args: ['symbol', 'node'], result: 'type' },
   getNonMissingTypeOfSymbol: { args: ['symbol'], result: 'type' },
